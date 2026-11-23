@@ -115,34 +115,19 @@ Domain-Flow (Omtzigt’s thesis) is an early, well-argued articulation of the st
 
 ---
 
-
 ## Bibliography
 
-
-
 [1]: https://ntrs.nasa.gov/api/citations/19930002058/downloads/19930002058.pdf?utm\_source=chatgpt.com "\[PDF] icase - NASA Technical Reports Server"
-
 [2]: https://www.researchgate.net/publication/220043848\_Computational\_Space-Times\_and\_Domain\_Flow?utm\_source=chatgpt.com "(PDF) Computational Space-Times and Domain Flow - ResearchGate"
-
 [3]: https://www.researchgate.net/profile/Theodore-Omtzigt?utm\_source=chatgpt.com "Theodore OMTZIGT | Electrical Engineering, Ph.D., MS, Ingenieur"
-
 [4]: https://sambanova.ai/hubfs/23945802/SambaNova\_Accelerated-Computing-with-a-Reconfigurable-Dataflow-Architecture\_Whitepaper\_English-1.pdf?utm\_source=chatgpt.com "\[PDF] Accelerated Computing with a Reconfigurable Dataflow Architecture"
-
 [5]: https://eems.mit.edu/wp-content/uploads/2016/04/eyeriss\_isca\_2016.pdf?utm\_source=chatgpt.com "\[PDF] A Spatial Architecture for Energy-Efficient Dataflow for Convolutional ..."
-
 [6]: https://www.comp.nus.edu.sg/~tulika/CGRA-Survey.pdf?utm\_source=chatgpt.com "\[PDF] Coarse Grained Reconfigurable Array (CGRA) - NUS Computing"
-
 [7]: https://www.sciencedirect.com/science/article/abs/pii/S0167739X19313986?utm\_source=chatgpt.com "An efficient dataflow accelerator for scientific applications"
-
 [8]: https://people.ece.uw.edu/hauck/publications/dissertation-vanessen.pdf?utm\_source=chatgpt.com "\[PDF] Improving the Energy Efficiency of Coarse-Grained Reconfigurable ..."
-
 [9]: https://arxiv.org/pdf/1704.04760?utm\_source=chatgpt.com "\[PDF] In-Datacenter Performance Analysis of a Tensor Processing Unit​TM"
-
 [10]: https://pages.cs.wisc.edu/~markhill/restricted/isca17\_tpu\_slides.pdf?utm\_source=chatgpt.com "In-Data Center Performance Analysis In-Data Center Performance"
-
 [11]: https://arxiv.org/pdf/2409.08290?utm\_source=chatgpt.com "\[PDF] arXiv:2409.08290v1 \[cs.NE] 29 Aug 2024"
-
-
 
 ## Energy comparison
 
@@ -150,23 +135,14 @@ Here’s a compact one-page **energy efficiency and mapping guidance table** in 
 
 
 ```markdown
-
 | Architecture Type        | Energy Efficiency Profile                                    | Best-Suited Workloads                                             | Mapping Guidance                                                   | Key Pros                                                          | Key Cons                                                          |
-
 |--------------------------|--------------------------------------------------------------|--------------------------------------------------------------------|--------------------------------------------------------------------|--------------------------------------------------------------------|--------------------------------------------------------------------|
-
-| \*\*Domain-Flow (Omtzigt)\*\* | High efficiency when data reuse \& streaming locality are maximized; energy mostly spent in on-chip comms, minimal DRAM traffic. | Regular domain-decomposable kernels (stencils, signal pipelines, structured tensor ops). | Map algorithm domain directly to spatial fabric; precompute static schedule; exploit nearest-neighbor and streaming reuse. | Minimizes data movement; low control overhead; general streaming model. | Requires sophisticated compiler/scheduler; under-utilization on irregular workloads; hardware routing area overhead. |
-
-| \*\*Systolic Array / TPU\*\* | Peak TOPS/W for dense matrix/tensor ops; very low per-MAC energy when fully utilized. | Dense GEMM, CNN conv layers, transformers with dense matmul.       | Tile matrices to match array dims; feed data in synchronized streams; maximize reuse within array. | Extreme efficiency for target ops; simple mapping; mature toolchains. | Poor flexibility for non-matrix workloads; wasteful on sparsity or irregular ops. |
-
-| \*\*Spatial Dataflow ASIC\*\*| High efficiency via configurable dataflows and on-chip reuse; competitive with systolic for many CNNs. | CNNs, RNNs, some sparse tensor ops, structured graph workloads.    | Select dataflow (e.g., weight-stationary) to match reuse pattern; configure PE interconnect for locality. | Flexible vs. systolic; can exploit multiple reuse patterns; good tool support (research/industry). | Mapping still workload-specific; less efficient on highly irregular control. |
-
-| \*\*CGRA (Coarse-Grained)\*\*| Medium-high efficiency for loop kernels; better than CPU/GPU but behind ASIC for narrow workloads. | DSP, small/medium matrix ops, signal/image processing, streaming analytics. | Schedule loops across PEs; configure datapaths for streaming; reuse local scratchpads. | Reconfigurable; good balance of efficiency and flexibility; hardware smaller than FPGA. | Needs compiler sophistication; static power \& routing overhead. |
-
-| \*\*FPGA\*\*                 | Medium efficiency; improves with deeply pipelined streaming designs; static/dynamic overhead higher than ASIC/CGRAs. | Diverse workloads needing custom pipelines; prototyping accelerators; low-volume AI inference. | Design custom streaming pipelines; exploit block RAM \& DSP slices for locality; avoid off-chip DRAM when possible. | Fully reconfigurable; can exactly match pipeline to algorithm.   | Lower perf/W than ASIC; toolchain complexity; long compile times. |
-
-| \*\*Neuromorphic\*\*         | Extremely low energy for sparse, event-driven tasks; sub-pJ/spike possible. | Spiking neural nets, event-driven sensing/processing.              | Map workload to spike/event graph; exploit temporal sparsity; keep spike rates low. | Orders-of-magnitude efficiency for natural fits; brain-inspired execution. | Not general-purpose; model conversion required; poor for dense tensor math. |
-
+| Domain-Flow (Omtzigt) | High efficiency when data reuse \& streaming locality are maximized; energy mostly spent in on-chip comms, minimal DRAM traffic. | Regular domain-decomposable kernels (stencils, signal pipelines, structured tensor ops). | Map algorithm domain directly to spatial fabric; precompute static schedule; exploit nearest-neighbor and streaming reuse. | Minimizes data movement; low control overhead; general streaming model. | Requires sophisticated compiler/scheduler; under-utilization on irregular workloads; hardware routing area overhead. |
+| Systolic Array / TPU | Peak TOPS/W for dense matrix/tensor ops; very low per-MAC energy when fully utilized. | Dense GEMM, CNN conv layers, transformers with dense matmul.       | Tile matrices to match array dims; feed data in synchronized streams; maximize reuse within array. | Extreme efficiency for target ops; simple mapping; mature toolchains. | Poor flexibility for non-matrix workloads; wasteful on sparsity or irregular ops. |
+| Spatial Dataflow ASIC| High efficiency via configurable dataflows and on-chip reuse; competitive with systolic for many CNNs. | CNNs, RNNs, some sparse tensor ops, structured graph workloads.    | Select dataflow (e.g., weight-stationary) to match reuse pattern; configure PE interconnect for locality. | Flexible vs. systolic; can exploit multiple reuse patterns; good tool support (research/industry). | Mapping still workload-specific; less efficient on highly irregular control. |
+| CGRA (Coarse-Grained)| Medium-high efficiency for loop kernels; better than CPU/GPU but behind ASIC for narrow workloads. | DSP, small/medium matrix ops, signal/image processing, streaming analytics. | Schedule loops across PEs; configure datapaths for streaming; reuse local scratchpads. | Reconfigurable; good balance of efficiency and flexibility; hardware smaller than FPGA. | Needs compiler sophistication; static power \& routing overhead. |
+| FPGA                 | Medium efficiency; improves with deeply pipelined streaming designs; static/dynamic overhead higher than ASIC/CGRAs. | Diverse workloads needing custom pipelines; prototyping accelerators; low-volume AI inference. | Design custom streaming pipelines; exploit block RAM \& DSP slices for locality; avoid off-chip DRAM when possible. | Fully reconfigurable; can exactly match pipeline to algorithm.   | Lower perf/W than ASIC; toolchain complexity; long compile times. |
+| Neuromorphic         | Extremely low energy for sparse, event-driven tasks; sub-pJ/spike possible. | Spiking neural nets, event-driven sensing/processing.              | Map workload to spike/event graph; exploit temporal sparsity; keep spike rates low. | Orders-of-magnitude efficiency for natural fits; brain-inspired execution. | Not general-purpose; model conversion required; poor for dense tensor math. |
 ```
 
 **Legend:**
