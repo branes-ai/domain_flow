@@ -4,16 +4,16 @@ This file provides guidance when working with code in this repository.
 
 ## Project Overview
 
-Domain Flow Architecture (DFA) is a header-only C++ library for building parallelizing compilers that analyze and optimize DL (Deep Learning) graphs. The project implements tools to read and analyze MLIR bytecode, finding efficient schedules and spatial reductions for executing DL graphs on various hardware configurations.
+Domain Flow Architecture (DFA) is a header-only C++ library for building parallelizing compilers that analyze and optimize computational graphs representing algorithms in DSP, Linear Algebra, Optimization, and Deep Learning. The project implements tools to read, analyze, and rewrite these graphs, finding efficient schedules and spatial reductions for executing them on various hardware configurations, both sequential and parallel.
 
 ### Core Concept
 
-The architecture represents DL graphs as **domain flow graphs** - chains of operators where each operator:
+The architecture represents computational graphs as **domain flow graphs** - chains of operators where each operator:
 - Is defined by a System of Uniform or Affine Recurrence Equations (SURE or SARE)
 - Has a domain of computation derived from tensor operands
 - Executes in hypothesized multi-dimensional data paths
 
-Unlike MLIR's linalg/affine dialects, which represent loop nests and memory views, the DFA dialect represents operators and domain flows with the goal of finding spatial reductions that avoid resource contention.
+Unlike MLIR's linalg/affine dialects, which represent loop nests and memory views, the DFA dialect represents operators and domain flows to find spatial reductions and temporal orderings that avoid resource contention.
 
 ## Build System
 
