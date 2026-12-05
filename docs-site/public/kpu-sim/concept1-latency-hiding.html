@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Latency Hiding Burden - SIMT vs Domain Flow</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            min-height: 100vh;
+            padding: 10px 15px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.4rem;
+            margin-bottom: 5px;
+            background: linear-gradient(90deg, #ff6b6b, #4ecdc4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 12px;
+            font-size: 0.85rem;
+        }
+
+        /* Data movement comparison banner */
+        .data-movement-banner {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 15px;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 10px 20px;
+            margin-bottom: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .data-movement-stat {
+            text-align: center;
+        }
+
+        .data-movement-stat.gpu {
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            padding-right: 15px;
+        }
+
+        .data-movement-stat.kpu {
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            padding-left: 15px;
+        }
+
+        .data-movement-label {
+            font-size: 0.7rem;
+            color: #888;
+            margin-bottom: 4px;
+        }
+
+        .data-movement-value {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        .data-movement-value.bad {
+            color: #ff6b6b;
+        }
+
+        .data-movement-value.good {
+            color: #4ecdc4;
+        }
+
+        .data-movement-ratio {
+            text-align: center;
+            padding: 8px 15px;
+            background: rgba(255, 193, 7, 0.2);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 193, 7, 0.4);
+        }
+
+        .ratio-label {
+            font-size: 0.65rem;
+            color: #ffc107;
+        }
+
+        .ratio-value {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #ffc107;
+        }
+
+        .comparison {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .panel-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .gpu-panel .panel-title {
+            color: #ff6b6b;
+        }
+
+        .domain-flow-panel .panel-title {
+            color: #4ecdc4;
+        }
+
+        .stats {
+            display: flex;
+            gap: 10px;
+            font-size: 0.75rem;
+        }
+
+        .stat {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 3px 8px;
+            border-radius: 12px;
+        }
+
+        .stat-value {
+            font-weight: bold;
+            color: #4ecdc4;
+        }
+
+        .gpu-panel .stat-value {
+            color: #ff6b6b;
+        }
+
+        /* Progress display */
+        .workload-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+            padding: 6px 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+        }
+
+        .workload-label {
+            font-size: 0.7rem;
+            color: #888;
+        }
+
+        .progress-container {
+            flex: 1;
+            height: 16px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            border-radius: 8px;
+            transition: width 0.1s ease;
+        }
+
+        .gpu-panel .progress-bar {
+            background: linear-gradient(90deg, #ff6b6b, #ff8a80);
+        }
+
+        .domain-flow-panel .progress-bar {
+            background: linear-gradient(90deg, #4ecdc4, #80deea);
+        }
+
+        .progress-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 0.65rem;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+
+        .winner-badge {
+            display: none;
+            background: linear-gradient(135deg, #ffd700, #ffb300);
+            color: #333;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            animation: celebrate 0.5s ease;
+        }
+
+        .winner-badge.show {
+            display: inline-block;
+        }
+
+        @keyframes celebrate {
+            0% { transform: scale(0); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        /* GPU Visualization */
+        .gpu-viz {
+            display: grid;
+            grid-template-rows: auto auto auto;
+            gap: 8px;
+        }
+
+        .warp-scheduler {
+            background: rgba(255, 107, 107, 0.1);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            border-radius: 8px;
+            padding: 8px;
+        }
+
+        .scheduler-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .scheduler-title {
+            font-size: 0.75rem;
+            color: #ff6b6b;
+            font-weight: 600;
+        }
+
+        .scheduler-status {
+            font-size: 0.7rem;
+            color: #888;
+        }
+
+        .warps-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 3px;
+        }
+
+        .warp {
+            aspect-ratio: 1;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.55rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .warp.waiting {
+            background: rgba(255, 193, 7, 0.2);
+            border: 1px solid rgba(255, 193, 7, 0.5);
+            color: #ffc107;
+        }
+
+        .warp.ready {
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid rgba(76, 175, 80, 0.5);
+            color: #4caf50;
+        }
+
+        .warp.executing {
+            background: rgba(33, 150, 243, 0.3);
+            border: 2px solid #2196f3;
+            color: #2196f3;
+            animation: pulse 0.5s ease infinite;
+        }
+
+        .warp.stalled {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid rgba(244, 67, 54, 0.5);
+            color: #f44336;
+        }
+
+        .warp.idle {
+            background: rgba(100, 100, 100, 0.1);
+            border: 1px solid rgba(100, 100, 100, 0.3);
+            color: #666;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .memory-section {
+            display: flex;
+            gap: 8px;
+            align-items: stretch;
+        }
+
+        .register-file {
+            flex: 1;
+            background: rgba(156, 39, 176, 0.1);
+            border: 1px solid rgba(156, 39, 176, 0.3);
+            border-radius: 8px;
+            padding: 8px;
+        }
+
+        .register-title {
+            font-size: 0.7rem;
+            color: #9c27b0;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        .register-banks {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 2px;
+        }
+
+        .bank {
+            height: 14px;
+            border-radius: 2px;
+            background: rgba(156, 39, 176, 0.2);
+            transition: all 0.1s ease;
+        }
+
+        .bank.active {
+            background: #4caf50;
+            box-shadow: 0 0 4px rgba(76, 175, 80, 0.5);
+        }
+
+        .bank.occupied {
+            background: rgba(255, 193, 7, 0.6);
+            border: 1px solid rgba(255, 193, 7, 0.8);
+        }
+
+        .bank.conflict {
+            background: #f44336;
+            animation: flash 0.3s ease infinite;
+        }
+
+        .bank.free {
+            background: rgba(100, 100, 100, 0.2);
+        }
+
+        .bank.reading {
+            background: #ff6b6b;
+            box-shadow: 0 0 6px rgba(255, 107, 107, 0.8);
+            animation: intense-read 0.1s ease infinite;
+        }
+
+        @keyframes flash {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes intense-read {
+            0%, 100% { transform: scale(1); background: #ff6b6b; }
+            50% { transform: scale(1.1); background: #ff8a80; }
+        }
+
+        /* Register file activity intensity meter */
+        .rf-activity-container {
+            margin-top: 8px;
+            padding: 6px;
+            background: rgba(255, 107, 107, 0.1);
+            border-radius: 6px;
+            border: 1px solid rgba(255, 107, 107, 0.3);
+        }
+
+        .rf-activity-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .rf-activity-label {
+            font-size: 0.65rem;
+            color: #ff6b6b;
+            font-weight: 600;
+        }
+
+        .rf-activity-count {
+            font-size: 0.7rem;
+            color: #ff8a80;
+            font-weight: bold;
+        }
+
+        .rf-activity-bar {
+            height: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .rf-activity-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff6b6b, #ff8a80, #ffab91);
+            border-radius: 4px;
+            transition: width 0.1s ease;
+            animation: rf-pulse 0.2s ease infinite;
+        }
+
+        @keyframes rf-pulse {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; }
+        }
+
+        .rf-explanation {
+            font-size: 0.6rem;
+            color: #888;
+            margin-top: 4px;
+            text-align: center;
+        }
+
+        .rf-explanation strong {
+            color: #ff6b6b;
+        }
+
+        .memory-bus {
+            width: 50px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .bus-label {
+            font-size: 0.6rem;
+            color: #666;
+            text-align: center;
+            margin-bottom: 3px;
+        }
+
+        .bus-arrows {
+            flex: 1;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .request-arrow, .reply-arrow {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            animation: moveArrow 1s linear infinite;
+        }
+
+        .request-arrow {
+            background: #ff6b6b;
+            left: 8px;
+        }
+
+        .reply-arrow {
+            background: #4caf50;
+            right: 8px;
+        }
+
+        @keyframes moveArrow {
+            0% { top: 0%; opacity: 1; }
+            100% { top: 100%; opacity: 0.3; }
+        }
+
+        /* Memory hierarchy blocks */
+        .mem-hierarchy-block {
+            flex: 0 0 55px;
+            border-radius: 6px;
+            padding: 6px 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .smem-block {
+            background: rgba(76, 175, 80, 0.15);
+            border: 1px solid rgba(76, 175, 80, 0.4);
+        }
+
+        .l2-block {
+            background: rgba(33, 150, 243, 0.15);
+            border: 1px solid rgba(33, 150, 243, 0.4);
+        }
+
+        .dram-block {
+            background: rgba(255, 152, 0, 0.15);
+            border: 1px solid rgba(255, 152, 0, 0.4);
+        }
+
+        .mem-title {
+            font-size: 0.65rem;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .smem-block .mem-title { color: #4caf50; }
+        .l2-block .mem-title { color: #2196f3; }
+        .dram-block .mem-title { color: #ff9800; }
+
+        .mem-latency {
+            font-size: 0.55rem;
+            color: #888;
+            margin-bottom: 2px;
+        }
+
+        .mem-hit-rate {
+            font-size: 0.55rem;
+            font-weight: bold;
+        }
+
+        .smem-block .mem-hit-rate { color: #81c784; }
+        .l2-block .mem-hit-rate { color: #64b5f6; }
+        .dram-block .mem-hit-rate { color: #ffb74d; }
+
+        .metrics-bar {
+            display: flex;
+            gap: 6px;
+            justify-content: space-around;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            padding: 6px;
+        }
+
+        .metric {
+            text-align: center;
+        }
+
+        .metric-label {
+            font-size: 0.6rem;
+            color: #888;
+            margin-bottom: 3px;
+        }
+
+        .metric-value {
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+
+        .metric-value.bad {
+            color: #ff6b6b;
+        }
+
+        .metric-value.good {
+            color: #4ecdc4;
+        }
+
+        /* Domain Flow Visualization */
+        .domain-flow-viz {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .pipeline-container {
+            background: rgba(78, 205, 196, 0.05);
+            border: 1px solid rgba(78, 205, 196, 0.2);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .pipeline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .pipeline-title {
+            font-size: 0.75rem;
+            color: #4ecdc4;
+            font-weight: 600;
+        }
+
+        .flow-direction {
+            font-size: 0.65rem;
+            color: #888;
+        }
+
+        .pipeline-stages {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .stage {
+            flex: 1;
+            background: rgba(78, 205, 196, 0.1);
+            border: 1px solid rgba(78, 205, 196, 0.3);
+            border-radius: 6px;
+            padding: 6px 4px;
+            text-align: center;
+            position: relative;
+        }
+
+        .stage-name {
+            font-size: 0.6rem;
+            color: #4ecdc4;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .stage-buffer {
+            display: flex;
+            gap: 2px;
+            justify-content: center;
+            margin-bottom: 4px;
+        }
+
+        .buffer-slot {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(78, 205, 196, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .buffer-slot.filled {
+            background: #4ecdc4;
+            border-color: #4ecdc4;
+        }
+
+        .buffer-slot.filling {
+            background: linear-gradient(to top, #4ecdc4 50%, transparent 50%);
+            animation: fill 0.5s ease;
+        }
+
+        .stage-credits {
+            font-size: 0.55rem;
+            color: #888;
+        }
+
+        .credit-indicator {
+            color: #81c784;
+            font-weight: bold;
+        }
+
+        .flow-arrow {
+            color: #4ecdc4;
+            font-size: 1rem;
+            opacity: 0.6;
+        }
+
+        .data-flow-animation {
+            height: 25px;
+            position: relative;
+            margin: 8px 0;
+            overflow: hidden;
+        }
+
+        .data-packet {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background: linear-gradient(135deg, #4ecdc4, #44a08d);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.55rem;
+            font-weight: bold;
+            color: #fff;
+            animation: flowRight 3s linear infinite;
+            top: 2px;
+        }
+
+        .data-packet:nth-child(2) { animation-delay: -1s; }
+        .data-packet:nth-child(3) { animation-delay: -2s; }
+
+        @keyframes flowRight {
+            0% { left: -30px; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { left: 100%; opacity: 0; }
+        }
+
+        .credit-flow-animation {
+            height: 18px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .credit-packet {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: linear-gradient(135deg, #81c784, #66bb6a);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.5rem;
+            font-weight: bold;
+            color: #fff;
+            animation: flowLeft 2.5s linear infinite;
+            top: 2px;
+        }
+
+        .credit-packet:nth-child(2) { animation-delay: -0.8s; }
+        .credit-packet:nth-child(3) { animation-delay: -1.6s; }
+
+        @keyframes flowLeft {
+            0% { right: -20px; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { right: 100%; opacity: 0; }
+        }
+
+        .compute-unit {
+            background: rgba(76, 175, 80, 0.1);
+            border: 1px solid rgba(76, 175, 80, 0.4);
+            border-radius: 8px;
+            padding: 8px;
+            text-align: center;
+        }
+
+        .compute-title {
+            font-size: 0.7rem;
+            color: #4caf50;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        /* L1 buffer activity display (calm, steady) */
+        .l1-activity-container {
+            margin-top: 8px;
+            padding: 6px;
+            background: rgba(78, 205, 196, 0.1);
+            border-radius: 6px;
+            border: 1px solid rgba(78, 205, 196, 0.3);
+        }
+
+        .l1-activity-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .l1-activity-label {
+            font-size: 0.65rem;
+            color: #4ecdc4;
+            font-weight: 600;
+        }
+
+        .l1-activity-count {
+            font-size: 0.7rem;
+            color: #80deea;
+            font-weight: bold;
+        }
+
+        .l1-activity-bar {
+            height: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .l1-activity-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4ecdc4, #80deea);
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+
+        .l1-explanation {
+            font-size: 0.6rem;
+            color: #888;
+            margin-top: 4px;
+            text-align: center;
+        }
+
+        .l1-explanation strong {
+            color: #4ecdc4;
+        }
+
+        /* Systolic reuse visualization */
+        .reuse-indicator {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 8px;
+            padding: 6px;
+            background: rgba(76, 175, 80, 0.1);
+            border-radius: 6px;
+        }
+
+        .reuse-item {
+            text-align: center;
+        }
+
+        .reuse-label {
+            font-size: 0.55rem;
+            color: #888;
+        }
+
+        .reuse-value {
+            font-size: 0.75rem;
+            font-weight: bold;
+            color: #81c784;
+        }
+
+        .systolic-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2px;
+            max-width: 100px;
+            margin: 0 auto;
+        }
+
+        .pe {
+            aspect-ratio: 1;
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid rgba(76, 175, 80, 0.4);
+            border-radius: 2px;
+            transition: all 0.3s ease;
+        }
+
+        .pe.active {
+            background: #4caf50;
+            box-shadow: 0 0 6px rgba(76, 175, 80, 0.5);
+        }
+
+        .key-message {
+            text-align: center;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            margin-top: 8px;
+        }
+
+        .gpu-panel .key-message {
+            border-left: 2px solid #ff6b6b;
+        }
+
+        .domain-flow-panel .key-message {
+            border-left: 2px solid #4ecdc4;
+        }
+
+        .key-message p {
+            font-size: 0.7rem;
+            color: #ccc;
+            line-height: 1.4;
+        }
+
+        .key-message strong {
+            color: #fff;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .control-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 6px 16px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.3s ease;
+        }
+
+        .control-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .control-btn.primary {
+            background: linear-gradient(135deg, #4ecdc4, #44a08d);
+            border: none;
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #888;
+            font-size: 0.7rem;
+        }
+
+        .speed-control input {
+            width: 80px;
+        }
+
+        /* Legend */
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.65rem;
+            color: #888;
+        }
+
+        .legend-color {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+        }
+
+        .legend-color.executing { background: #2196f3; }
+        .legend-color.waiting { background: #ffc107; }
+        .legend-color.ready { background: #4caf50; }
+        .legend-color.stalled { background: #f44336; }
+        .legend-color.occupied { background: rgba(255, 193, 7, 0.6); border: 1px solid #ffc107; }
+        .legend-color.data { background: #4ecdc4; }
+        .legend-color.credit { background: #81c784; }
+
+        @media (max-width: 1200px) {
+            .comparison {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>The Latency Hiding Burden</h1>
+        <p class="subtitle">How SIMT and Domain Flow architectures handle memory latency differently</p>
+
+        <!-- Data Movement Comparison Banner -->
+        <div class="data-movement-banner">
+            <div class="data-movement-stat gpu">
+                <div class="data-movement-label">GPU: Register File Reads (N³)</div>
+                <div class="data-movement-value bad" id="gpu-rf-reads">0</div>
+            </div>
+            <div class="data-movement-ratio">
+                <div class="ratio-label">Data Movement Ratio</div>
+                <div class="ratio-value" id="movement-ratio">1×</div>
+            </div>
+            <div class="data-movement-stat kpu">
+                <div class="data-movement-label">KPU: L1 Buffer Reads (N²)</div>
+                <div class="data-movement-value good" id="kpu-l1-reads">0</div>
+            </div>
+        </div>
+
+        <div class="comparison">
+            <!-- GPU Panel -->
+            <div class="panel gpu-panel">
+                <div class="panel-header">
+                    <div class="panel-title">GPU (Stored Program)</div>
+                    <div class="stats">
+                        <div class="stat">Cycle: <span class="stat-value" id="gpu-cycle">0</span></div>
+                        <div class="stat">MACs: <span class="stat-value" id="gpu-ops">0</span></div>
+                        <span class="winner-badge" id="gpu-winner">DONE</span>
+                    </div>
+                </div>
+
+                <div class="workload-info">
+                    <span class="workload-label">GEMM 1024³:</span>
+                    <div class="progress-container">
+                        <div class="progress-bar" id="gpu-progress-bar" style="width: 0%"></div>
+                        <span class="progress-text" id="gpu-progress-text">0.000%</span>
+                    </div>
+                </div>
+
+                <div class="gpu-viz">
+                    <div class="warp-scheduler">
+                        <div class="scheduler-header">
+                            <span class="scheduler-title">Warp Scheduler</span>
+                            <span class="scheduler-status" id="scheduler-status">Selecting warp...</span>
+                        </div>
+                        <div class="warps-grid" id="warps-grid">
+                            <!-- Warps generated by JS -->
+                        </div>
+                    </div>
+
+                    <div class="memory-section">
+                        <div class="register-file" style="flex: 1;">
+                            <div class="register-title">Register File (64K) - SIMT Bottleneck</div>
+                            <div class="register-banks" id="register-banks">
+                                <!-- Banks generated by JS -->
+                            </div>
+                            <div class="rf-activity-container">
+                                <div class="rf-activity-header">
+                                    <span class="rf-activity-label">RF Read Intensity</span>
+                                    <span class="rf-activity-count" id="rf-reads-per-cycle">0 reads/cycle</span>
+                                </div>
+                                <div class="rf-activity-bar">
+                                    <div class="rf-activity-fill" id="rf-activity-fill" style="width: 0%"></div>
+                                </div>
+                                <div class="rf-explanation">
+                                    SIMT: Each thread fetches operands → <strong>N³ reads</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="memory-bus">
+                            <div class="bus-label">Mem<br>Bus</div>
+                            <div class="bus-arrows" id="bus-arrows">
+                                <!-- Arrows generated by JS -->
+                            </div>
+                        </div>
+
+                        <div class="mem-hierarchy-block smem-block">
+                            <div class="mem-title">SMEM</div>
+                            <div class="mem-latency">~10 cyc</div>
+                            <div class="mem-hit-rate" id="smem-hit-rate">90%</div>
+                        </div>
+
+                        <div class="mem-hierarchy-block l2-block">
+                            <div class="mem-title">L2</div>
+                            <div class="mem-latency">~75 cyc</div>
+                            <div class="mem-hit-rate" id="l2-hit-rate">8%</div>
+                        </div>
+
+                        <div class="mem-hierarchy-block dram-block">
+                            <div class="mem-title">DRAM</div>
+                            <div class="mem-latency">~200 cyc</div>
+                            <div class="mem-hit-rate" id="dram-hit-rate">2%</div>
+                        </div>
+                    </div>
+
+                    <div class="metrics-bar">
+                        <div class="metric">
+                            <div class="metric-label">Active Warps</div>
+                            <div class="metric-value bad" id="active-warps">1/32</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label">Waiting</div>
+                            <div class="metric-value bad" id="waiting-warps">28</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label">Bank Conflicts</div>
+                            <div class="metric-value bad" id="bank-conflicts">0</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label">Efficiency</div>
+                            <div class="metric-value bad" id="gpu-efficiency">12%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="key-message">
+                    <p><strong>The Problem:</strong> SIMT threads compute independent dot products.
+                    Each thread fetches its own A row and B column from the register file.
+                    For a 1024³ matmul: <strong>3 billion RF accesses</strong> (N³ scaling).
+                    The register file becomes the energy bottleneck.</p>
+                </div>
+            </div>
+
+            <!-- KPU Domain Flow Panel -->
+            <div class="panel domain-flow-panel">
+                <div class="panel-header">
+                    <div class="panel-title">KPU (Domain Flow)</div>
+                    <div class="stats">
+                        <div class="stat">Cycle: <span class="stat-value" id="df-cycle">0</span></div>
+                        <div class="stat">MACs: <span class="stat-value" id="df-ops">0</span></div>
+                        <span class="winner-badge" id="df-winner">DONE</span>
+                    </div>
+                </div>
+
+                <div class="workload-info">
+                    <span class="workload-label">GEMM 1024³:</span>
+                    <div class="progress-container">
+                        <div class="progress-bar" id="df-progress-bar" style="width: 0%"></div>
+                        <span class="progress-text" id="df-progress-text">0.000%</span>
+                    </div>
+                </div>
+
+                <div class="domain-flow-viz">
+                    <div class="pipeline-container">
+                        <div class="pipeline-header">
+                            <span class="pipeline-title">Credit-Based Pipeline</span>
+                            <span class="flow-direction">Credits UP, Data DOWN</span>
+                        </div>
+
+                        <div class="pipeline-stages">
+                            <div class="stage">
+                                <div class="stage-name">Host Memory</div>
+                                <div class="stage-buffer">
+                                    <div class="buffer-slot filled"></div>
+                                    <div class="buffer-slot filled"></div>
+                                </div>
+                                <div class="stage-credits">Credits: <span class="credit-indicator" id="host-credits">2</span></div>
+                            </div>
+                            <div class="flow-arrow">→</div>
+                            <div class="stage">
+                                <div class="stage-name">L3 Buffer</div>
+                                <div class="stage-buffer">
+                                    <div class="buffer-slot" id="l3-slot-0"></div>
+                                    <div class="buffer-slot" id="l3-slot-1"></div>
+                                </div>
+                                <div class="stage-credits">Credits: <span class="credit-indicator" id="l3-credits">2</span></div>
+                            </div>
+                            <div class="flow-arrow">→</div>
+                            <div class="stage">
+                                <div class="stage-name">L2 Buffer</div>
+                                <div class="stage-buffer">
+                                    <div class="buffer-slot" id="l2-slot-0"></div>
+                                    <div class="buffer-slot" id="l2-slot-1"></div>
+                                </div>
+                                <div class="stage-credits">Credits: <span class="credit-indicator" id="l2-credits">2</span></div>
+                            </div>
+                            <div class="flow-arrow">→</div>
+                            <div class="stage">
+                                <div class="stage-name">L1 Stream</div>
+                                <div class="stage-buffer">
+                                    <div class="buffer-slot" id="l1-slot-0"></div>
+                                    <div class="buffer-slot" id="l1-slot-1"></div>
+                                </div>
+                                <div class="stage-credits">Credits: <span class="credit-indicator" id="l1-credits">2</span></div>
+                            </div>
+                        </div>
+
+                        <div class="data-flow-animation">
+                            <div class="data-packet">A</div>
+                            <div class="data-packet">B</div>
+                            <div class="data-packet">C</div>
+                        </div>
+
+                        <div style="text-align: center; font-size: 0.75rem; color: #81c784; margin-bottom: 5px;">
+                            ↑ Credits flow back when buffer consumed ↑
+                        </div>
+                        <div class="credit-flow-animation">
+                            <div class="credit-packet">✓</div>
+                            <div class="credit-packet">✓</div>
+                            <div class="credit-packet">✓</div>
+                        </div>
+                    </div>
+
+                    <div class="compute-unit">
+                        <div class="compute-title">16×16 Systolic Compute Tile (256 PEs)</div>
+                        <div class="systolic-grid" id="systolic-grid">
+                            <!-- PEs generated by JS (showing 4x4 subset) -->
+                        </div>
+                        <div class="l1-activity-container">
+                            <div class="l1-activity-header">
+                                <span class="l1-activity-label">L1 Buffer Activity</span>
+                                <span class="l1-activity-count" id="l1-reads-per-cycle">32 reads/cycle</span>
+                            </div>
+                            <div class="l1-activity-bar">
+                                <div class="l1-activity-fill" id="l1-activity-fill" style="width: 30%"></div>
+                            </div>
+                            <div class="l1-explanation">
+                                Systolic: Operands enter once, reused N times → <strong>N² total reads</strong>
+                            </div>
+                        </div>
+                        <div class="reuse-indicator">
+                            <div class="reuse-item">
+                                <div class="reuse-label">A operand reuse</div>
+                                <div class="reuse-value">16×</div>
+                            </div>
+                            <div class="reuse-item">
+                                <div class="reuse-label">B operand reuse</div>
+                                <div class="reuse-value">16×</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="metrics-bar">
+                        <div class="metric">
+                            <div class="metric-label">Pipeline Stages</div>
+                            <div class="metric-value good">4/4 Active</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label">Stalls</div>
+                            <div class="metric-value good" id="df-stalls">0</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label">Scheduler</div>
+                            <div class="metric-value good">None</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label">Efficiency</div>
+                            <div class="metric-value good" id="df-efficiency">94%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="key-message">
+                    <p><strong>The Solution:</strong> Systolic schedules reuse operands as they flow through.
+                    Each A element is used by 16 PEs (one row). Each B element by 16 PEs (one column).
+                    For a 1024³ matmul: <strong>~2 million L1 reads</strong> (N² scaling).
+                    That's <strong>1500× less data movement</strong> than SIMT.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="control-btn primary" id="play-pause-btn">Pause</button>
+            <button class="control-btn" id="reset-btn">Reset</button>
+            <div class="speed-control">
+                <span>Speed:</span>
+                <input type="range" id="speed-slider" min="0.5" max="3" step="0.5" value="1">
+                <span id="speed-value">1x</span>
+            </div>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><div class="legend-color ready"></div> Ready (tile loaded)</div>
+            <div class="legend-item"><div class="legend-color waiting"></div> Waiting for Memory</div>
+            <div class="legend-item"><div class="legend-color occupied"></div> Registers Held</div>
+            <div class="legend-item"><div class="legend-color" style="background: #ff6b6b;"></div> RF Reading</div>
+            <div class="legend-item"><div class="legend-color data"></div> Data Flow</div>
+            <div class="legend-item"><div class="legend-color credit"></div> Credit Return</div>
+        </div>
+    </div>
+
+    <script>
+        // Workload: 1024 x 1024 x 1024 GEMM = 1,073,741,824 MACs
+        // Scaled down for animation: 1M MACs (takes reasonable time to animate)
+        const TOTAL_MACS = 1000000;  // 1 million MACs for animation
+        const ACTUAL_GEMM_SIZE = "1024³";  // Display label
+
+        // Data movement scaling factors:
+        // For actual 1024³ GEMM:
+        //   GPU (SIMT): ~3 billion RF reads (3 × N³ for 2 operand reads + 1 write per MAC)
+        //   KPU (Systolic): ~2 million L1 reads (2 × N² for streaming A rows + B columns)
+        // Ratio: ~1500× more data movement on GPU
+        //
+        // For our scaled 1M MACs animation:
+        //   GPU: 3M RF reads (3 per MAC)
+        //   KPU: ~2000 L1 reads (scaled proportionally to maintain 1500× ratio visual)
+        const RF_READS_PER_MAC = 3;  // 2 operand reads + 1 accumulator write
+        const L1_READS_RATIO = 1500; // KPU reads 1500× less data
+
+        // Memory hierarchy latencies (cycles)
+        const SMEM_LATENCY = 10;    // Shared memory: ~10 cycles
+        const L2_LATENCY = 75;      // L2 cache: ~50-100 cycles
+        const DRAM_LATENCY = 200;   // DRAM: ~200 cycles
+
+        // Memory hierarchy hit rates for tiled GEMM
+        // Tiles are loaded into SMEM and reused - most accesses hit SMEM
+        const SMEM_HIT_RATE = 0.90;  // 90% of accesses hit shared memory
+        const L2_HIT_RATE = 0.08;    // 8% hit L2 (tiles recently evicted from SMEM)
+        const DRAM_HIT_RATE = 0.02;  // 2% cold misses go to DRAM
+
+        // Animation State
+        const state = {
+            running: true,
+            speed: 1,
+            gpuCycle: 0,
+            dfCycle: 0,
+            gpuMACs: 0,
+            dfMACs: 0,
+            gpuRFReads: 0,      // Total register file reads (GPU)
+            kpuL1Reads: 0,      // Total L1 buffer reads (KPU)
+            bankConflicts: 0,
+            warps: [],
+            memoryRequests: [],
+            finished: false,
+            winner: null,
+            // Tiled GEMM model: tiles loaded to SMEM, then many FMAs
+            // With 16x16 tiles and K=16: each thread does 16 FMAs per tile pair
+            fmasPerTile: 16,    // FMAs per tile load (16x16 tile, K dimension = 16)
+            // Memory access stats
+            smemHits: 0,
+            l2Hits: 0,
+            dramHits: 0
+        };
+
+        // Initialize Warps - 24 warps allocated for tiled GEMM
+        // With SMEM-based tiling, most warps can stay active with short latencies
+        function initWarps() {
+            state.warps = [];
+            const activeWarps = 24;  // Warps allocated
+            for (let i = 0; i < 32; i++) {
+                if (i < activeWarps) {
+                    // Stagger initial tile loads - mix of SMEM, L2, and initial DRAM loads
+                    // First few warps load from DRAM (cold start), rest hit SMEM quickly
+                    let initialWait, memLevel;
+                    if (i < 4) {
+                        // First 4 warps: cold start, loading initial tiles from DRAM
+                        initialWait = DRAM_LATENCY - (i * 30);  // Staggered
+                        memLevel = 'dram';
+                    } else if (i < 8) {
+                        // Next 4 warps: L2 hits
+                        initialWait = L2_LATENCY - (i * 5);
+                        memLevel = 'l2';
+                    } else {
+                        // Rest: tiles already in SMEM from previous warps
+                        initialWait = SMEM_LATENCY + Math.floor(Math.random() * 5);
+                        memLevel = 'smem';
+                    }
+
+                    state.warps.push({
+                        id: i,
+                        state: initialWait <= 0 ? 'ready' : 'waiting',
+                        waitCycles: Math.max(0, initialWait),
+                        memLevel: memLevel,
+                        fmaCount: 0,
+                        registersHeld: 64  // Each warp holds 64 registers
+                    });
+                } else {
+                    state.warps.push({
+                        id: i,
+                        state: 'idle',
+                        waitCycles: 0,
+                        memLevel: null,
+                        fmaCount: 0,
+                        registersHeld: 0
+                    });
+                }
+            }
+        }
+
+        // Initialize Register Banks
+        function initRegisterBanks() {
+            const container = document.getElementById('register-banks');
+            container.innerHTML = '';
+            for (let i = 0; i < 16; i++) {
+                const bank = document.createElement('div');
+                bank.className = 'bank';
+                bank.id = `bank-${i}`;
+                container.appendChild(bank);
+            }
+        }
+
+        // Initialize Systolic Array
+        function initSystolicArray() {
+            const container = document.getElementById('systolic-grid');
+            container.innerHTML = '';
+            for (let i = 0; i < 16; i++) {
+                const pe = document.createElement('div');
+                pe.className = 'pe';
+                pe.id = `pe-${i}`;
+                container.appendChild(pe);
+            }
+        }
+
+        // Initialize Warps Grid
+        function initWarpsGrid() {
+            const container = document.getElementById('warps-grid');
+            container.innerHTML = '';
+            for (let i = 0; i < 32; i++) {
+                const warp = document.createElement('div');
+                warp.className = 'warp idle';
+                warp.id = `warp-${i}`;
+                warp.textContent = `W${i}`;
+                container.appendChild(warp);
+            }
+        }
+
+        // GPU Simulation Step
+        // Model: One SM with 128 CUDA cores, 4 schedulers (each issues 1 warp/cycle)
+        // Maximum throughput: 4 warps × 32 threads = 128 MACs/cycle
+        // Tiled GEMM with memory hierarchy: SMEM (10 cycles), L2 (75 cycles), DRAM (200 cycles)
+        function gpuStep() {
+            if (state.finished) return;
+
+            state.gpuCycle++;
+            document.getElementById('gpu-cycle').textContent = state.gpuCycle;
+
+            let macsThisCycle = 0;
+            let rfReadsThisCycle = 0;
+
+            // Phase 1: Waiting warps count down, become ready when tile arrives
+            state.warps.forEach((warp, idx) => {
+                if (warp.state === 'waiting') {
+                    warp.waitCycles--;
+                    if (warp.waitCycles <= 0) {
+                        warp.state = 'ready';
+                    }
+                }
+            });
+
+            // Phase 2: Scheduler selects up to 4 ready warps to EXECUTE THIS CYCLE
+            // Only selected warps do MACs - this limits throughput to 128 MACs/cycle
+            const readyWarps = state.warps.filter(w => w.state === 'ready');
+            const issueWidth = Math.min(4, readyWarps.length);  // 4 schedulers, 1 warp each
+
+            for (let i = 0; i < issueWidth; i++) {
+                const warp = readyWarps[i];
+
+                // This warp executes this cycle: 32 threads × 1 FMA = 32 MACs
+                macsThisCycle += 32;
+                rfReadsThisCycle += 32 * RF_READS_PER_MAC;  // 3 RF accesses per MAC per thread
+
+                // Track FMAs done on current tile
+                warp.fmaCount = (warp.fmaCount || 0) + 1;
+
+                // Check for bank conflict (5% chance)
+                if (Math.random() < 0.05) {
+                    state.bankConflicts++;
+                }
+
+                // After fmasPerTile FMAs, need next tile from memory hierarchy
+                if (warp.fmaCount >= state.fmasPerTile) {
+                    warp.state = 'waiting';
+                    warp.fmaCount = 0;
+
+                    // Sample memory hierarchy for latency
+                    const rand = Math.random();
+                    if (rand < SMEM_HIT_RATE) {
+                        warp.waitCycles = SMEM_LATENCY;
+                        warp.memLevel = 'smem';
+                        state.smemHits++;
+                    } else if (rand < SMEM_HIT_RATE + L2_HIT_RATE) {
+                        warp.waitCycles = L2_LATENCY;
+                        warp.memLevel = 'l2';
+                        state.l2Hits++;
+                    } else {
+                        warp.waitCycles = DRAM_LATENCY;
+                        warp.memLevel = 'dram';
+                        state.dramHits++;
+                    }
+                }
+                // If not done with tile, warp stays 'ready' for next cycle
+            }
+
+            // Update MACs and RF reads count
+            state.gpuMACs += macsThisCycle;
+            state.gpuRFReads += rfReadsThisCycle;
+            document.getElementById('gpu-ops').textContent = state.gpuMACs.toLocaleString();
+
+            // Update progress
+            const gpuProgress = (state.gpuMACs / TOTAL_MACS) * 100;
+            document.getElementById('gpu-progress-bar').style.width = `${Math.min(100, gpuProgress)}%`;
+            document.getElementById('gpu-progress-text').textContent = `${gpuProgress.toFixed(3)}%`;
+
+            // Check for completion
+            if (state.gpuMACs >= TOTAL_MACS && !state.winner) {
+                state.winner = 'gpu';
+                state.finished = true;
+                document.getElementById('gpu-winner').classList.add('show');
+            }
+
+            // Count states for display
+            const readyCount = state.warps.filter(w => w.state === 'ready').length;
+            const waitingCount = state.warps.filter(w => w.state === 'waiting').length;
+            const allocatedWarps = state.warps.filter(w => w.state !== 'idle').length;
+
+            // Mark warps that were selected this cycle as 'executing' for visual feedback
+            // (They're actually still 'ready' unless they transitioned to 'waiting')
+            const executingThisCycle = issueWidth;
+
+            // Update warp UI - show which warps are active
+            state.warps.forEach((warp, idx) => {
+                const el = document.getElementById(`warp-${idx}`);
+                // For visual: warps with tiles (ready) show as ready/executing
+                el.className = `warp ${warp.state}`;
+            });
+
+            document.getElementById('active-warps').textContent = `${readyCount}/${allocatedWarps}`;
+            document.getElementById('waiting-warps').textContent = waitingCount;
+            document.getElementById('bank-conflicts').textContent = state.bankConflicts;
+
+            // Update scheduler status
+            const status = document.getElementById('scheduler-status');
+            if (executingThisCycle > 0) {
+                status.textContent = `Issued ${executingThisCycle} warp${executingThisCycle > 1 ? 's' : ''} (${macsThisCycle} MACs)`;
+            } else if (waitingCount > 0) {
+                status.textContent = 'All warps waiting for memory...';
+            } else {
+                status.textContent = 'Idle';
+            }
+
+            // Update register banks with read activity visualization
+            updateRegisterBanks(rfReadsThisCycle);
+
+            // Update RF activity display
+            document.getElementById('rf-reads-per-cycle').textContent = `${rfReadsThisCycle} reads/cycle`;
+            const rfActivityPercent = Math.min(100, (rfReadsThisCycle / 384) * 100);  // 384 = 128 MACs × 3 RF ops
+            document.getElementById('rf-activity-fill').style.width = `${rfActivityPercent}%`;
+
+            // Calculate efficiency: actual MACs vs theoretical max (128 MACs/cycle)
+            const theoreticalMaxMACs = state.gpuCycle * 128;  // 4 warps × 32 threads
+            const actualEfficiency = theoreticalMaxMACs > 0 ?
+                Math.round((state.gpuMACs / theoreticalMaxMACs) * 100) : 0;
+            document.getElementById('gpu-efficiency').textContent = `${actualEfficiency}%`;
+
+            // Update data movement banner
+            updateDataMovementBanner();
+        }
+
+        // Update register banks visualization with intense reading activity
+        function updateRegisterBanks(rfReadsThisCycle = 0) {
+            // Clear all banks first
+            for (let i = 0; i < 16; i++) {
+                const bank = document.getElementById(`bank-${i}`);
+                bank.className = 'bank';
+            }
+
+            // Determine how many warps are actively reading this cycle
+            // (proportional to rfReadsThisCycle)
+            const activeReadingBanks = rfReadsThisCycle > 0 ? Math.min(16, Math.ceil(rfReadsThisCycle / 24)) : 0;
+
+            // Color banks based on warp states and activity
+            state.warps.forEach((warp, idx) => {
+                if (warp.state === 'idle') return;
+
+                // Each warp uses 2 banks (simplified)
+                const bankIdx1 = idx % 16;
+                const bankIdx2 = (idx + 8) % 16;
+                const bank1 = document.getElementById(`bank-${bankIdx1}`);
+                const bank2 = document.getElementById(`bank-${bankIdx2}`);
+
+                if (warp.state === 'ready') {
+                    // Ready warps have tiles in registers - show as reading if there's activity
+                    if (rfReadsThisCycle > 0 && idx < 4) {
+                        // First 4 ready warps are being scheduled - show intense reading
+                        bank1.classList.add('reading');
+                        bank2.classList.add('reading');
+                    } else {
+                        // Other ready warps hold registers (yellow) - tile loaded but waiting
+                        if (!bank1.classList.contains('reading')) {
+                            bank1.classList.add('occupied');
+                        }
+                    }
+                } else if (warp.state === 'waiting') {
+                    // Waiting warps hold registers hostage while waiting for memory
+                    if (!bank1.classList.contains('reading')) {
+                        bank1.classList.add('occupied');
+                    }
+                    if (!bank2.classList.contains('reading')) {
+                        bank2.classList.add('occupied');
+                    }
+                }
+            });
+        }
+
+        // Domain Flow Simulation Step
+        // KPU with 16x16 = 256 PE systolic compute tile running at ~95% utilization
+        // Systolic array: operands stream in from edges, each operand is reused N times
+        function domainFlowStep() {
+            if (state.finished) return;
+
+            state.dfCycle++;
+            document.getElementById('df-cycle').textContent = state.dfCycle;
+
+            // Systolic array: 256 PEs (16x16), ~95% utilization = 243 MACs/cycle avg
+            const utilization = 0.93 + Math.random() * 0.05;  // 93-98%
+            const macsThisCycle = Math.floor(256 * utilization);
+            state.dfMACs += macsThisCycle;
+
+            // L1 reads: In systolic, we stream 16 A elements + 16 B elements per cycle
+            // Each element is reused 16 times across the array (N times reuse)
+            // So L1 reads per cycle = 32 (vs GPU's 384+ RF reads per cycle)
+            const l1ReadsThisCycle = 32;  // 16 A elements + 16 B elements streaming in
+            state.kpuL1Reads += l1ReadsThisCycle;
+
+            document.getElementById('df-ops').textContent = state.dfMACs.toLocaleString();
+
+            // Update progress
+            const dfProgress = (state.dfMACs / TOTAL_MACS) * 100;
+            document.getElementById('df-progress-bar').style.width = `${Math.min(100, dfProgress)}%`;
+            document.getElementById('df-progress-text').textContent = `${dfProgress.toFixed(3)}%`;
+
+            // Check for winner
+            if (state.dfMACs >= TOTAL_MACS && !state.winner) {
+                state.winner = 'kpu';
+                state.finished = true;
+                document.getElementById('df-winner').classList.add('show');
+            }
+
+            // Animate systolic compute tile - wavefront pattern (showing 4x4 subset)
+            const peCount = 16;
+            for (let i = 0; i < peCount; i++) {
+                const pe = document.getElementById(`pe-${i}`);
+                const row = Math.floor(i / 4);
+                const col = i % 4;
+                // Most PEs active most of the time
+                const activePhase = (state.dfCycle + row + col) % 3;
+                if (activePhase < 2) {  // 2/3 of PEs active at any time visually
+                    pe.classList.add('active');
+                } else {
+                    pe.classList.remove('active');
+                }
+            }
+
+            // Update buffer slots (simulate data flowing through)
+            const phase = state.dfCycle % 8;
+
+            // L3 buffers
+            document.getElementById('l3-slot-0').classList.toggle('filled', phase % 4 < 2);
+            document.getElementById('l3-slot-1').classList.toggle('filled', phase % 4 >= 2);
+
+            // L2 buffers
+            document.getElementById('l2-slot-0').classList.toggle('filled', (phase + 1) % 4 < 2);
+            document.getElementById('l2-slot-1').classList.toggle('filled', (phase + 1) % 4 >= 2);
+
+            // L1 buffers
+            document.getElementById('l1-slot-0').classList.toggle('filled', (phase + 2) % 4 < 2);
+            document.getElementById('l1-slot-1').classList.toggle('filled', (phase + 2) % 4 >= 2);
+
+            // Update credits display (they fluctuate as data moves)
+            const creditPhase = state.dfCycle % 4;
+            document.getElementById('l3-credits').textContent = creditPhase < 2 ? '1' : '2';
+            document.getElementById('l2-credits').textContent = creditPhase < 2 ? '2' : '1';
+            document.getElementById('l1-credits').textContent = creditPhase < 2 ? '1' : '2';
+
+            // Update L1 activity display (smooth, steady)
+            document.getElementById('l1-reads-per-cycle').textContent = `${l1ReadsThisCycle} reads/cycle`;
+            document.getElementById('l1-activity-fill').style.width = '30%';  // Consistently low
+
+            // Efficiency stays high
+            const efficiency = Math.round(utilization * 100);
+            document.getElementById('df-efficiency').textContent = `${efficiency}%`;
+
+            // Update data movement banner
+            updateDataMovementBanner();
+        }
+
+        // Update the data movement comparison banner
+        function updateDataMovementBanner() {
+            // Format large numbers nicely
+            const formatNumber = (n) => {
+                if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+                if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+                return n.toString();
+            };
+
+            document.getElementById('gpu-rf-reads').textContent = formatNumber(state.gpuRFReads);
+            document.getElementById('kpu-l1-reads').textContent = formatNumber(state.kpuL1Reads);
+
+            // Calculate and display ratio
+            if (state.kpuL1Reads > 0) {
+                const ratio = Math.round(state.gpuRFReads / state.kpuL1Reads);
+                document.getElementById('movement-ratio').textContent = `${ratio}×`;
+            }
+        }
+
+        // Animation Loop
+        let lastTime = 0;
+        const baseInterval = 100; // ms per step at 1x speed
+
+        function animate(currentTime) {
+            if (!state.running) {
+                requestAnimationFrame(animate);
+                return;
+            }
+
+            const elapsed = currentTime - lastTime;
+            const interval = baseInterval / state.speed;
+
+            if (elapsed >= interval) {
+                gpuStep();
+                domainFlowStep();
+                lastTime = currentTime;
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Event Listeners
+        document.getElementById('play-pause-btn').addEventListener('click', () => {
+            state.running = !state.running;
+            document.getElementById('play-pause-btn').textContent = state.running ? 'Pause' : 'Play';
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            state.gpuCycle = 0;
+            state.dfCycle = 0;
+            state.gpuMACs = 0;
+            state.dfMACs = 0;
+            state.gpuRFReads = 0;
+            state.kpuL1Reads = 0;
+            state.bankConflicts = 0;
+            state.smemHits = 0;
+            state.l2Hits = 0;
+            state.dramHits = 0;
+            state.finished = false;
+            state.winner = null;
+            initWarps();
+
+            // Reset displays
+            document.getElementById('gpu-cycle').textContent = '0';
+            document.getElementById('df-cycle').textContent = '0';
+            document.getElementById('gpu-ops').textContent = '0';
+            document.getElementById('df-ops').textContent = '0';
+            document.getElementById('bank-conflicts').textContent = '0';
+
+            // Reset progress bars
+            document.getElementById('gpu-progress-bar').style.width = '0%';
+            document.getElementById('gpu-progress-text').textContent = '0.000%';
+            document.getElementById('df-progress-bar').style.width = '0%';
+            document.getElementById('df-progress-text').textContent = '0.000%';
+
+            // Hide winner badges
+            document.getElementById('gpu-winner').classList.remove('show');
+            document.getElementById('df-winner').classList.remove('show');
+
+            // Reset register banks
+            for (let i = 0; i < 16; i++) {
+                document.getElementById(`bank-${i}`).className = 'bank';
+            }
+
+            // Reset data movement banner
+            document.getElementById('gpu-rf-reads').textContent = '0';
+            document.getElementById('kpu-l1-reads').textContent = '0';
+            document.getElementById('movement-ratio').textContent = '1×';
+
+            // Reset activity displays
+            document.getElementById('rf-reads-per-cycle').textContent = '0 reads/cycle';
+            document.getElementById('rf-activity-fill').style.width = '0%';
+            document.getElementById('l1-reads-per-cycle').textContent = '32 reads/cycle';
+            document.getElementById('l1-activity-fill').style.width = '30%';
+        });
+
+        document.getElementById('speed-slider').addEventListener('input', (e) => {
+            state.speed = parseFloat(e.target.value);
+            document.getElementById('speed-value').textContent = `${state.speed}x`;
+        });
+
+        // Initialize
+        initWarps();
+        initWarpsGrid();
+        initRegisterBanks();
+        initSystolicArray();
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>

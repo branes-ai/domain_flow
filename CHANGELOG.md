@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Docs site — interactive domain flow vs stored-program comparisons**: the three standalone
+  comparison pages (latency hiding, silicon budget, energy flow) and their index, previously
+  published only at `stillwater-sc.github.io/kpu-sim`, are copied unchanged from
+  `kpu-sim/animations/` into `docs-site/public/kpu-sim/`. They are served at `/domain_flow/kpu-sim/`
+  and linked from the landing page's "Why domain flow?" section.
+
 - **Schedule animation — convex-hull domains of computation** (issue #142): to visualize *large*
   domains, where the per-point index cloud turns to mush, each **domain of computation** can now be
   drawn as the **convex hull of its index set** — a translucent solid + wireframe — with the
