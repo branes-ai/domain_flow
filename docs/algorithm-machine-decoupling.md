@@ -545,7 +545,7 @@ WRONG    prefer Tm = 32;   as a requirement // refuses the 4x4 in §2.2
 CORRECT  hint Tm = 32;                      // ignored when infeasible or slower, and reported
 
 WRONG    trust the certificate in the file  // a corrupt or hostile file deadlocks the fabric
-CORRECT  re-check it: |D| dot products
+CORRECT  re-check it: a rank test on the cuts, then a few dot products per dependence
 ```
 
 **At least one family must have a slot bound that is constant in the problem size.** Otherwise §2.4's failure returns at
@@ -570,16 +570,28 @@ bind(const PortableProgram&, const Problem&, const DeploymentSpec&, const BindOp
 ```
 
 **Steps:** (1) re-check the certificate; (2) match the profile; (3) enumerate families and tiles; (4) drop the
-infeasible, keeping the reason; (5) rank; (6) allocate slots and emit; (7) run D0–D4 on the result.
+infeasible, keeping the reason; (5) rank; (6) allocate slots and emit; (7) run D0–D4 on the result; (8) confirm it at
+L-CA.
 
-**Cache key:** the program's digest, the problem, the deployment digest (kpu-sim already computes one), and the binder's
-version. Leaving out the version is the classic JIT-cache bug.
+**When a check in step 7 or 8 fails,** the binder rejects that candidate, records why, and returns to step 6 with the
+next in rank. If none is left it returns a `BindError` with the last constraint that failed. If L-CA does not support the
+operator at all, as with LU today, the binding is returned and the report marks it *unconfirmed*.
+
+**Step 8 is temporary.** It is there because D0–D4 miss the overflow in kpu-sim #1018 (§2.4). It can go once a static
+check refuses every program that L-CA would fault on, whether that check is a stricter `receiver_refusal` or a FIFO
+guarantee in the profile (§6.4).
+
+**Cache key:** the program's digest, the problem, the deployment digest (kpu-sim already computes one), the effective
+`BindOptions` with defaults filled in, and the binder's version. Every input to `bind` must be in the key. Leaving out the
+version is the classic JIT-cache bug.
 
 **When to bind.** Q5 recommends ahead of time and at launch from one compiler. For Branes products, install time should be
-the default: a drone should not pay a search at launch. Binding at launch remains for sizes known only then.
+the default: a drone should not pay a search at launch. Binding at launch remains for sizes known only then. While step 8
+is needed, bind ahead of time and ship the cached `csp 2` for known decks, because a cycle-accurate run is too heavy for
+an installer.
 
 A complete, small instance follows. It holds the portable part and the machine part apart, and the certificate is a
-compile-time constant. It was compiled with `g++ -std=c++20 -Wall -Wextra` and run.
+compile-time constant, tested against four systems that it must refuse. It was compiled with `g++ -std=c++20 -Wall -Wextra` and run.
 
 ```cpp
 // One portable matmul, bound to whatever deck it is given. C++20, no dependencies.
@@ -606,13 +618,26 @@ constexpr std::array matmul_deps{Vec{0,1,0}, Vec{1,0,0}, Vec{0,0,1}};    // a, b
 constexpr std::array matmul_cuts{Vec{1,0,0}, Vec{0,1,0}, Vec{0,0,1}};
 constexpr Recurrence matmul{matmul_deps, {1,1,1}, matmul_cuts};
 
+constexpr int det(Vec a, Vec b, Vec c) {
+    return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0]) + a[2]*(b[0]*c[1] - b[1]*c[0]);
+}
+
 // The certificate. It never mentions M, N, K or T, so it holds for every size and every deck.
 constexpr bool certified(const Recurrence& r) {
+    if (r.cuts.size() != 3 || det(r.cuts[0], r.cuts[1], r.cuts[2]) == 0) return false;   // H square, nonsingular
     const auto causal = [&](Vec d) { return dot(r.tau, d) >= 1; };
     const auto atomic = [&](Vec d) { return std::ranges::all_of(r.cuts, [&](Vec h) { return dot(h, d) >= 0; }); };
     return std::ranges::all_of(r.deps, [&](Vec d) { return causal(d) && atomic(d); });
 }
 static_assert(certified(matmul));
+
+// What it must refuse.
+constexpr std::array singular_cuts{Vec{1,0,0}, Vec{0,1,0}, Vec{1,1,0}};     // k is never cut
+constexpr std::array skewed_deps{Vec{1,-1,0}};                              // crosses the j cut backwards
+static_assert(!certified({matmul_deps, {1,1,1}, {}}));                      // no cuts at all
+static_assert(!certified({matmul_deps, {1,1,1}, singular_cuts}));
+static_assert(!certified({matmul_deps, {1,1,0}, matmul_cuts}));             // tau does not order c
+static_assert(!certified({skewed_deps, {2,1,1}, matmul_cuts}));             // causal, but tiles would wait on each other
 
 // ---- the machine and the problem: known only at bind time ------------------------------
 struct Deck    { std::string_view name; int P, Q, l3_slots, l2_slots; };
