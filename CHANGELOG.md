@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Design proposal — decoupling a Domain Flow program from the machine**
+  (`docs/algorithm-machine-decoupling.md`): how Brook, CTM/CAL, CUDA, HIP, ROCm, OpenCL and MPI separate the
+  algorithm from its execution, with code; measurements showing that a bound `csp 2` matmul and any fixed tile
+  size do not port across kpu-sim's decks; a target design for a portable `.dfp`; and an experiment plan for
+  kpu-sim v0.11.0 (hand derivations) and v0.12.0 (the compiler).
+
 - **Docs site — interactive domain flow vs stored-program comparisons**: the three standalone
   comparison pages (latency hiding, silicon budget, energy flow) and their index, previously
   published only at `stillwater-sc.github.io/kpu-sim`, are copied unchanged from
