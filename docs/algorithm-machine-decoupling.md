@@ -112,7 +112,7 @@ stands.** It is also a small sample: one operator and two sizes.
   the 2x2 program completes, so the likely cause is that results reach the L2 faster than its banks take them, as
   [kpu-sim #953](https://github.com/stillwater-sc/kpu-sim/issues/953) predicted. Whether that rate is a modelling error
   or the machine's limit is open: [kpu-sim #1018](https://github.com/stillwater-sc/kpu-sim/issues/1018). Until it is
-  settled, a binder must confirm its choice at L-CA.
+  settled, a binder must confirm its choice at L-CA (§6.3 gives the one exception).
 
 ## 3. What "decoupled" means: five separate bindings
 
@@ -574,8 +574,11 @@ infeasible, keeping the reason; (5) rank; (6) allocate slots and emit; (7) run D
 L-CA.
 
 **When a check in step 7 or 8 fails,** the binder rejects that candidate, records why, and returns to step 6 with the
-next in rank. If none is left it returns a `BindError` with the last constraint that failed. If L-CA does not support the
-operator at all, as with LU today, the binding is returned and the report marks it *unconfirmed*.
+next in rank. If none is left it returns a `BindError` with the last constraint that failed.
+
+**One exception to step 8:** an operator that L-CA cannot run at all, as with LU today. The binding is returned, and the
+report marks it *unconfirmed* and names the operator. It is for simulation and development only. It must not be shipped
+or enter the cache of shipped bindings.
 
 **Step 8 is temporary.** It is there because D0–D4 miss the overflow in kpu-sim #1018 (§2.4). It can go once a static
 check refuses every program that L-CA would fault on, whether that check is a stricter `receiver_refusal` or a FIFO
@@ -591,7 +594,8 @@ is needed, bind ahead of time and ship the cached `csp 2` for known decks, becau
 an installer.
 
 A complete, small instance follows. It holds the portable part and the machine part apart, and the certificate is a
-compile-time constant, tested against four systems that it must refuse. It was compiled with `g++ -std=c++20 -Wall -Wextra` and run.
+compile-time constant, tested against four systems that it must refuse. It was compiled with
+`g++ -std=c++20 -Wall -Wextra` and run.
 
 ```cpp
 // One portable matmul, bound to whatever deck it is given. C++20, no dependencies.
@@ -633,7 +637,7 @@ static_assert(certified(matmul));
 
 // What it must refuse.
 constexpr std::array singular_cuts{Vec{1,0,0}, Vec{0,1,0}, Vec{1,1,0}};     // k is never cut
-constexpr std::array skewed_deps{Vec{1,-1,0}};                              // crosses the j cut backwards
+constexpr std::array<Vec, 1> skewed_deps{Vec{1,-1,0}};                        // crosses the j cut backwards
 static_assert(!certified({matmul_deps, {1,1,1}, {}}));                      // no cuts at all
 static_assert(!certified({matmul_deps, {1,1,1}, singular_cuts}));
 static_assert(!certified({matmul_deps, {1,1,0}, matmul_cuts}));             // tau does not order c
@@ -648,6 +652,7 @@ struct Binding { int T, a, b, l3_need; };             // a x b C tiles per node
 // not fit, C is done in sub-blocks, and each node keeps its whole A and B panels in L3.
 std::optional<Binding> bind(Problem p, Deck d, int T) {
     const auto tiles = [T](int n) { return (n + T - 1) / T; };
+    if (d.l2_slots < 3) return std::nullopt;          // one C tile needs an A, a B and an accumulator
     const int m = tiles(p.M), n = tiles(p.N), k = tiles(p.K);
     if (m % d.P || n % d.Q) return std::nullopt;      // C must divide over the mesh
     const int a = m / d.P, b = n / d.Q, transit = d.P > 1 ? 2 : 0;
