@@ -185,8 +185,9 @@ int main() {
         for (int a = -3; a <= 3; ++a)
             for (int b = -3; b <= 3; ++b)
                 for (int c = -3; c <= 3; ++c)
-                    none &= !checkLegality(spec.system, LinearSchedule({ a, b, c })).legal;
-        std::cout << "no linear tau in [-3,3]^3 is legal: " << (none ? "PASS" : "FAIL") << "\n";
+                    none &= !checkLegality(spec.system, LinearSchedule({ a, b, c })).legal
+                         && !checkLegality(tall.system, LinearSchedule({ a, b, c })).legal;
+        std::cout << "no linear tau in [-3,3]^3 is legal, square or tall: " << (none ? "PASS" : "FAIL") << "\n";
         ok &= none;
     } catch (const std::exception& e) {
         std::cout << "EXCEPTION: " << e.what() << "\n";

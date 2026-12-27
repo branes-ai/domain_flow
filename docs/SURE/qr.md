@@ -346,8 +346,9 @@ Three points distinguish it from the MGS system:
   `H_0 H_1 ... H_{N-1}` applied to the identity, which most uses (`Q^T b` in least
   squares, for example) never need.
 
-It has the same obstruction to a linear schedule as MGS: `v(M-1,k,k)` reads
-`nrm(M-1,k,k)` at its own index point. A column whose trailing part is entirely zero
+It has the same kind of obstruction to a linear schedule as MGS: `a(M-1,j,k)` reads
+the completed reduction `s(M-1,j,k)` at its own index point, for square and tall
+inputs alike. A column whose trailing part is entirely zero
 divides by zero, so `A` must have full column rank, as for MGS.
 
 The signs of the rows of `R` follow the pivot signs, so `R` matches the MGS factor
