@@ -10,7 +10,7 @@ the intermediates*, and that the first two collapse into a single pass.
 
 Least squares needs `Qᵀb`, never `Q` itself. So instead of computing `Q` and then a
 `gemv`/`rot` to apply it, **augment `b` as an extra column of `A`** and run the
-[Givens QR](QR_decomposition.md) on `[A | b]`. The rotations chosen to zero `A`'s sub-diagonal are
+[Givens QR](qr.md) on `[A | b]`. The rotations chosen to zero `A`'s sub-diagonal are
 applied to *every* column to their right — including the augmented one — so the same
 sweep that produces `R` transforms `b` into `Qᵀb`:
 

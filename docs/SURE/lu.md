@@ -30,7 +30,7 @@ Each cell `(i,j)` is updated for `k = 0 .. min(i,j)-1`, over the strict trailing
 The three operand taps are **affine**, not uniform: the pivot `a(k,k,k-1)`, the
 multiplier column `a(i,k,k-1)`, and the pivot row `a(k,j,k-1)` are read via index maps
 that *project onto row/column `k`* — a broadcast to the whole trailing submatrix. So LU
-is a **SARE**, like the [MGS QR](QR_decomposition.md).
+is a **SARE**, like the [MGS QR](qr.md).
 
 But here the affine dependence is **benign**. Every consumer `(i,j,k)` sits strictly
 below-and-right of the pivot `(k,k,k-1)` (the domain guarantees `i,j > k`), so the

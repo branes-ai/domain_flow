@@ -7,12 +7,13 @@ Unlike `matmul`, Modified Gram-Schmidt QR does **not** reduce to a System of
 *Uniform* Recurrence Equations. Two dependencies are **affine**, not
 constant-offset: each projection coefficient `r_kj` is a **reduction whose result
 is broadcast** back across the whole column, and every column reads the *previous*
-column's completed `q`. So the executable [`qr.sure`](qr.sure) is a System of
+column's completed `q`. So the executable `docs/SURE/qr.sure` is a System of
 *Affine* Recurrence Equations (SARE) — there is no global linear schedule, only the
 free one, and the [animation](#watch-the-schedule) shows the resulting non-planar
 wavefront. The step-by-step derivation below is kept for its pedagogical value but
-uses "uniform" loosely; the honest classification is **affine**. A genuinely
-uniform QR is the Gentleman–Kung Givens-rotation array (noted at the end). This
+uses "uniform" loosely; the honest classification is **affine**. The closest thing
+to a uniform QR is the Gentleman–Kung Givens-rotation array
+([compared below](#three-ways-to-factor)). This
 uniform-vs-affine distinction is not academic: it is exactly what decides whether
 an operator **tiles** across KPUs without global communication.
 :::
@@ -155,7 +156,7 @@ survives contact with the Domain Flow discipline: every equation must be a
 *total* recurrence over the shared domain, base cases must enter through
 oriented input confluences on the halo, and results must leave through
 oriented output confluences on faces of the domain. The refined,
-executable formulation ([`qr.sure`](qr.sure)):
+executable formulation (`docs/SURE/qr.sure`):
 
 ```text
 M = 3; N = 3;
@@ -230,20 +231,44 @@ $ dfactl --sure docs/SURE/qr.sure
    faces are exactly why face regions are equality-pinned constraint sets
    rather than named box sides.
 
-6. **No global linear schedule.** The broadcast taps (`srp(M-1,...)`,
-   `snorm(M-1,...)`) and the diagonal taps (`qhat(i,k,k)`) give dependence
-   *vectors that vary with the point*, so no single `tau` satisfies
-   `tau.theta >= 1` everywhere — `qr.sure` declares no `tau` and runs under
-   the free schedule. Index-set splitting (piecewise schedules) is
-   the standard remedy and remains future work.
+6. **No global linear schedule.** Affine taps alone do not rule out a linear
+   schedule: [LU](lu.md) has them and still admits one. Here the obstruction is
+   the end of the norm reduction. At `i = M-1`, `qhat(M-1,j,k)` reads
+   `snorm(M-1,j,k)`, a value computed at the *same* index point. The dependence
+   vector is zero, so `tau.theta = 0` for every `tau`, and no single `tau` can
+   order the two. `qr.sure` therefore declares no `tau` and runs under the free
+   schedule. Index-set splitting (piecewise schedules) is the standard remedy and
+   remains future work.
 
 ## Verification
 
 `qr.sure` binds the classic 3x3 example `A = [[12,-51,4],[6,167,-68],[-4,24,-41]]`
-with the exact factorization `R = [[14,21,-14],[0,175,-70],[0,0,35]]`. The
-test suite (`src/dfa/tests/sim/sure_parser.cpp`) checks `R` exactly,
-`Q^T Q = I` and `Q R = A` to machine precision (both residuals < 1e-15),
-and the free-schedule legality of the parsed system.
+with the exact factorization `R = [[14,21,-14],[0,175,-70],[0,0,35]]`.
+`src/dfa/tests/sim/qr_sure.cpp` (CTest `test_qr_sure`) parses this spec and checks
+
+- the derived face normals of all eight confluences;
+- `R` against the exact factor, and against a direct Modified Gram-Schmidt on a
+  tall 5x3 input;
+- `Q^T Q = I` and `Q R = A` to machine precision;
+- that the free schedule is legal and that no small integer `tau` is;
+- that the predicted peak memory equals the footprint of the eviction run.
+
+The same test runs a second, hand-built formulation that keeps every variable at
+its natural rank (`v` 3D, `q` and the reductions 2D, the norm 1D). It has the same
+factors but is not expressible in the DSL, whose variables share one domain.
+
+## Schedule and memory
+
+Only the free schedule applies, so there is no linear schedule to compare it with.
+For the bundled `M = N = 3` it needs 24 steps for 72 values and holds at most 17 of
+them at once. At `M = N = 8` it needs 144 steps for 1152 values, with a peak of 127.
+Two facts explain these numbers:
+
+- **Latency is `2N(M+1)`**, that is `O(MN)`. Every projection step waits for two
+  `O(M)` reductions in sequence, first the norm and then the projection
+  coefficient, and the `N` steps are themselves sequential.
+- **Memory is dominated by `v`** (112 of the 127 live values at size 8): the columns
+  not yet orthogonalized must all be held while the pivot column is reduced.
 
 ## Watch the schedule
 
@@ -260,6 +285,100 @@ M = N = 8 (latency 144). Press play, or scrub; drag to orbit.
 
 <div class="schedule-anim" data-src="schedules/qr-free.json" data-height="460" data-fps="4"></div>
 
+## Reduced dependency graph
+
+The [reduced dependency graph](reduced_dependency_graph.md) (RDG) has one node per
+variable and one arc per dependence. Of the ten arcs, four are affine, and they are
+exactly the ones discussed above:
+
+| arc | dependence map | role |
+| --- | --- | --- |
+| `snorm → qhat` | `(i,j,k) ↦ (M-1,j,k)` | the completed norm, broadcast along the column |
+| `srp → v` | `(i,j,k) ↦ (M-1,j,k-1)` | the completed coefficient `r_kj`, broadcast along the column |
+| `qhat → srp` | `(i,j,k) ↦ (i,k,k)` | `q_k`, broadcast across the columns |
+| `qhat → v` | `(i,j,k) ↦ (i,k-1,k-1)` | `q_{k-1}`, broadcast across the columns |
+
+<div class="rdg" data-src="rdg/qr.json" data-height="560"></div>
+
+## The Householder variant
+
+Gram-Schmidt builds `Q` by *orthogonalizing* columns. Householder QR instead
+*triangularizes* `A` with orthogonal reflections, which keeps `Q` orthogonal to
+machine precision even when `A` is ill-conditioned. This is the method behind
+LAPACK's `geqrf`. Step `k` takes the trailing pivot column `x = a(k:M-1, k)` and
+reflects it onto a multiple of `e_k`:
+
+$$
+v = x + \operatorname{sign}(x_k)\,\lVert x \rVert\, e_k, \qquad
+\beta = \frac{2}{v^{\mathsf T} v} = \frac{1}{\lVert x \rVert^2 + \lvert x_k \rvert\,\lVert x \rVert}, \qquad
+a_j \leftarrow a_j - \beta\,(v^{\mathsf T} a_j)\,v \quad (j \ge k).
+$$
+
+The closed form for `beta` avoids a third reduction for `v^T v`. The executable
+spec, `docs/SURE/qr_householder.sure`, holds the whole factorization in
+one domain:
+
+```text
+system ((i,j,k) | 0 <= i < M, 0 <= j < N, 0 <= k < N, k <= i, k <= j) {
+    nrm(i,j,k | j = k)      = nrm(i-1,j,k) + a(i,j,k-1) * a(i,j,k-1);      // ||x||^2 reduction
+    v(i,j,k | j = k, i = k) = a(i,j,k-1)
+                            + select(gt(0, a(i,j,k-1)), -1, 1) * sqrt(nrm(M-1,j,k));
+    v(i,j,k | j = k, i > k) = a(i,j,k-1);
+    s(i,j,k)                = s(i-1,j,k) + v(i,k,k) * a(i,j,k-1);          // v^T a_j reduction
+    a(i,j,k)                = a(i,j,k-1) - v(i,k,k) * s(M-1,j,k)
+                            / (nrm(M-1,k,k) + abs(a(k,k,k-1)) * sqrt(nrm(M-1,k,k)));
+}
+```
+
+Three points distinguish it from the MGS system:
+
+- **The domain shrinks in `i` as well as in `j`.** Reflector `k` touches only rows
+  `i >= k`, so the reductions are seeded on the *slanted* halo face `i - k = -1`
+  rather than on `i = -1`. The computed volume is a square pyramid instead of a
+  prism, with fewer values (480 against 1152 at size 8).
+- **The reflector lives only on the pivot column.** Per-equation domains restrict
+  `nrm` and `v` to `j = k`, and `v` is piecewise: its head entry `i = k` carries the
+  sign shift, its tail is a copy. MGS has to compute `qhat` everywhere and use only
+  the diagonal.
+- **`Q` stays factored.** `R` leaves through the `i = k` face, one row per step, and
+  the reflectors `V` through the `j = k` face. An explicit `Q` is the product
+  `H_0 H_1 ... H_{N-1}` applied to the identity, which most uses (`Q^T b` in least
+  squares, for example) never need.
+
+It has the same obstruction to a linear schedule as MGS: `v(M-1,k,k)` reads
+`nrm(M-1,k,k)` at its own index point. A column whose trailing part is entirely zero
+divides by zero, so `A` must have full column rank, as for MGS.
+
+The signs of the rows of `R` follow the pivot signs, so `R` matches the MGS factor
+only up to a sign per row: here `[[-14,-21,14],[0,-175,70],[0,0,35]]`. CTest
+`test_qr_householder_sure` rebuilds `Q` from `V` and checks `Q^T Q = I`, `Q R = A`,
+and that sign relation, on a square and on a tall input.
+
+<div class="rdg" data-src="rdg/qr_householder.json" data-height="560"></div>
+
+<div class="schedule-anim" data-src="schedules/qr_householder-free.json" data-height="460" data-fps="4"></div>
+
+## Three ways to factor
+
+All three specs are in the catalog. The numbers are the simulator's, for the free
+schedule at `M = N = 8`:
+
+| | MGS (`qr.sure`) | Householder (`qr_householder.sure`) | Givens (`qr_givens.sure`) |
+| --- | --- | --- | --- |
+| `Q` | explicit | factored (`V`) | implicit (the rotations) |
+| values computed | 1152 | 480 | 576 |
+| free latency | 144 | 88 | 15 |
+| peak live values | 127 | 100 | 123 |
+| affine taps | reduction and column broadcasts | reduction and column broadcasts | rotation broadcast along the row |
+| linear schedule | none | none | `[1,1,1]` |
+
+MGS and Householder both reduce over a column and broadcast the result back, once per
+pivot, which costs them `O(N^2)` steps on a square matrix. Givens has no reduction at
+all: each rotation combines neighbouring values, so its latency is the wavefront
+length `M + N - 1` and a linear schedule exists. This is why the Givens array is the
+form that tiles, as [Uniformization](../scaling/uniformization.md) shows, and why
+[least squares](lstsq.md) builds on it.
+
 ## Notes
 
 - The reductions are linear chains along `i` (O(m) depth); a balanced
@@ -268,6 +387,9 @@ M = N = 8 (latency 144). Press play, or scrub; drag to orbit.
   DFA, not the DSL.
 - The formulation assumes `m >= n` (thin QR) and a full-rank `A` (the
   normalization divides by the running column norm).
-- Givens-rotation QR (the Gentleman-Kung array) admits a fully *uniform*
-  system with a linear schedule; expressing it in the DSL is a natural
-  companion exercise.
+- `docs/SURE/qr_givens.sure` is still formally a SARE: the rotation is read
+  from the pivot column by an affine tap. That tap is a pure broadcast along the row,
+  so it can be pipelined to nearest neighbours in hardware.
+
+For a short summary with the animations side by side, see
+[**QR factorization**](qr_factorization.md) under *SURE Algorithms → Linear Algebra*.

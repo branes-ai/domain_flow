@@ -465,6 +465,9 @@ namespace sw {
                     std::vector<LinCon> pendingChain;    // extra constraints from chained relations
 
                     // affine REL bare-index-chain REL affine  |  affine REL affine
+                    // A chain may list several indices (0 <= i, j < N) only when its left-hand side
+                    // is constant. With an index on the left the comma ends the constraint: otherwise
+                    // "k <= i, k <= j" would read as k <= (i,k) <= j and silently add i <= j.
                     LinCon parseConstraint(const std::vector<std::string>& names) {
                         Affine lhs = parseAffine(names);
                         std::string rel = parseRel();
@@ -477,7 +480,7 @@ namespace sw {
                             if (v < 0) break;
                             chainVars.push_back(v);
                             ++pos;
-                            if (atPunct(",")) { ++pos; continue; }
+                            if (atPunct(",") && lhs.isConst()) { ++pos; continue; }
                             if (atPunct("<") || atPunct("<=") || atPunct(">") || atPunct(">=")) { chained = true; }
                             break;
                         }

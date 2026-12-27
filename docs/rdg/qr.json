@@ -1,0 +1,19 @@
+{
+  "operator": "qr",
+  "rank": 3,
+  "indexNames": ["i","j","k"],
+  "kind": "SARE",
+  "variables": ["qhat","snorm","srp","v"],
+  "arcs": [
+    {"from":"v","to":"qhat","kind":"uniform","theta":[0,0,0],"map":{"A":[[1,0,0],[0,1,0],[0,0,1]],"b":[0,0,0]}},
+    {"from":"snorm","to":"qhat","kind":"affine","map":{"A":[[0,0,0],[0,1,0],[0,0,1]],"b":[2,0,0]}},
+    {"from":"snorm","to":"snorm","kind":"uniform","theta":[1,0,0],"map":{"A":[[1,0,0],[0,1,0],[0,0,1]],"b":[-1,0,0]}},
+    {"from":"v","to":"snorm","kind":"uniform","theta":[0,0,0],"map":{"A":[[1,0,0],[0,1,0],[0,0,1]],"b":[0,0,0]}},
+    {"from":"srp","to":"srp","kind":"uniform","theta":[1,0,0],"map":{"A":[[1,0,0],[0,1,0],[0,0,1]],"b":[-1,0,0]}},
+    {"from":"qhat","to":"srp","kind":"affine","map":{"A":[[1,0,0],[0,0,1],[0,0,1]],"b":[0,0,0]}},
+    {"from":"v","to":"srp","kind":"uniform","theta":[0,0,0],"map":{"A":[[1,0,0],[0,1,0],[0,0,1]],"b":[0,0,0]}},
+    {"from":"v","to":"v","kind":"uniform","theta":[0,0,1],"map":{"A":[[1,0,0],[0,1,0],[0,0,1]],"b":[0,0,-1]}},
+    {"from":"srp","to":"v","kind":"affine","map":{"A":[[0,0,0],[0,1,0],[0,0,1]],"b":[2,0,-1]}},
+    {"from":"qhat","to":"v","kind":"affine","map":{"A":[[1,0,0],[0,0,1],[0,0,1]],"b":[0,-1,-1]}}
+  ]
+}

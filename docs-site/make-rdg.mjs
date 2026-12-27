@@ -28,6 +28,7 @@ const OPERATORS = [
   'axpy', 'dot', 'nrm2', 'rot',                  // BLAS L1
   'gemv', 'ger', 'trmv', 'symv', 'syr', 'syr2',  // BLAS L2
   'gemm', 'syrk', 'syr2k', 'trmm', 'symm',       // BLAS L3
+  'qr', 'qr_householder',                        // QR: Modified Gram-Schmidt, Householder
   'lu', 'cholesky', 'ldlt', 'trsolve',           // factorizations & solvers
   'lu_neighbor',                                 // neighbour pivoting — the uniformized (SURE) pivot compare-exchange
   'lstsq',                                       // least squares via QR — the augmented-column pipeline

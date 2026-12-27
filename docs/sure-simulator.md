@@ -302,7 +302,7 @@ test, and documentation surfaces from one definition.
 ### Where the math comes from
 
 The recurrence formulations are derived in `docs/SURE/`: `matmul.md` (including
-the tensor/batched generalizations), `conv2d.md`, and `QR_decomposition.md`.
+the tensor/batched generalizations), `conv2d.md`, and `qr.md`.
 The scheduling theory (`tau.theta >= 1`, wavefronts, index-set splitting) is the
 classic SURE framework of the domain flow architecture; see `ARCHITECTURE.md` and
 `docs/domain-flow-history.md` for the broader context.

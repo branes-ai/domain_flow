@@ -1,5 +1,5 @@
 // Executable version of the Modified Gram-Schmidt QR decomposition SURE from
-// QR_decomposition.md, uniformized for the v2 confluence DSL:  A = Q*R.
+// qr.md, uniformized for the v2 confluence DSL:  A = Q*R.
 //
 // The whole factorization is ONE shared triangular domain
 //   D = ((i,j,k) | 0 <= i < M, 0 <= j < N, k <= j)

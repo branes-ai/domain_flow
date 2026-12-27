@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **SURE DSL — comma-separated constraints with an index on the left** (issue #45): the parser
+  read `k <= i, k <= j` as the chain `k <= (i,k) <= j`, which silently added `i <= j` and dropped
+  part of the domain (`j = k, i > k` was misread the same way). A list of chained indices now needs
+  a constant left-hand side (`0 <= i, j < N`). No committed spec was affected: every RDG and
+  schedule regenerates byte-identical.
+
 - **Schedule animation — classify domain rank before building a convex hull** (issue #142,
   post-merge review of #156): the hull builder trusted `ConvexGeometry`'s output `position.count`
   to detect a degenerate (coplanar/collinear) domain, but QuickHull needs *four*
@@ -21,6 +27,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   full-3-D fixtures (wired into `npm test`).
 
 ### Added
+
+- **SURE catalog — QR aligned to the template, plus Householder QR** (issue #45): the derivation
+  moves from `docs/SURE/QR_decomposition.md` to `docs/SURE/qr.md` and is published at `theory/qr`
+  (the old URL redirects). It gains memory, RDG and Householder sections, and a comparison of the
+  three QR forms: free latency at 8x8 is 144 for Modified Gram-Schmidt, 88 for Householder and 15
+  for Givens. The new executable `docs/SURE/qr_householder.sure` holds the whole Householder
+  factorization in one domain (`test_qr_householder_sure`). `test_qr_sure` now runs the committed
+  `qr.sure`, on the 3x3 example and on a tall 5x3 input, and keeps the hand-built mixed-rank
+  system as a second check. A *QR factorization* reference page joins LU and Cholesky under
+  *SURE Algorithms → Linear Algebra*.
 
 - **Design proposal — decoupling a Domain Flow program from the machine**
   (`docs/algorithm-machine-decoupling.md`): how Brook, CTM/CAL, CUDA, HIP, ROCm, OpenCL and MPI separate the
