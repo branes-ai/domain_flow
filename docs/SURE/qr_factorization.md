@@ -29,7 +29,7 @@ reflectors `V` on the `j = k` face, so `Q` stays in factored form.
 
 ```text
 nrm(i,j,k | j = k) = nrm(i-1,j,k) + a(i,j,k-1)^2;                   // ||x||^2
-v(i,k,k)           = a(i,k,k-1), plus sign(x_k) ||x|| at i = k;     // reflector
+v(i,k,k)           = a(i,k,k-1), plus sign(x_k) ||x|| at i = k;     // reflector, sign(0) = +1
 s(i,j,k)           = s(i-1,j,k) + v(i,k,k) * a(i,j,k-1);            // v^T a_j
 a(i,j,k)           = a(i,j,k-1) - beta(k) * v(i,k,k) * s(M-1,j,k);  // apply it
 ```

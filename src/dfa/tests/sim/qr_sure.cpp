@@ -35,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -74,10 +75,16 @@ namespace {
         return parseSureString(text);
     }
 
+    // running maximum in which a NaN or infinity counts as an unbounded error; std::max(err, NaN)
+    // would return err and let a broken result pass
+    double worst(double err, double x) {
+        return std::isfinite(x) ? std::max(err, x) : std::numeric_limits<double>::infinity();
+    }
+
     double maxDiff(const Matrix& X, const Matrix& Y) {
         double err = 0;
         for (std::size_t i = 0; i < X.size(); ++i)
-            for (std::size_t j = 0; j < X[i].size(); ++j) err = std::max(err, std::abs(X[i][j] - Y[i][j]));
+            for (std::size_t j = 0; j < X[i].size(); ++j) err = worst(err, std::abs(X[i][j] - Y[i][j]));
         return err;
     }
 
@@ -97,7 +104,7 @@ namespace {
             for (std::size_t b = 0; b < n; ++b) {
                 double d = 0;
                 for (const auto& row : Q) d += row[a] * row[b];
-                err = std::max(err, std::abs(d - (a == b ? 1.0 : 0.0)));
+                err = worst(err, std::abs(d - (a == b ? 1.0 : 0.0)));
             }
         return err;
     }
@@ -311,13 +318,13 @@ namespace {
             for (int j = 0; j < n; ++j) {
                 double qr = 0;
                 for (int t = 0; t < n; ++t) qr += Q[i][t] * R[t][j];     // (Q R)[i][j]
-                maxQR = std::max(maxQR, std::abs(qr - Amat[i][j]));
+                maxQR = worst(maxQR, std::abs(qr - Amat[i][j]));
             }
         for (int a = 0; a < n; ++a)
             for (int b = 0; b < n; ++b) {
                 double d = 0;
                 for (int i = 0; i < m; ++i) d += Q[i][a] * Q[i][b];      // (Q^T Q)[a][b]
-                maxOrtho = std::max(maxOrtho, std::abs(d - (a == b ? 1.0 : 0.0)));
+                maxOrtho = worst(maxOrtho, std::abs(d - (a == b ? 1.0 : 0.0)));
             }
         std::cout << "\nmax|Q*R - A|   = " << maxQR << "\n";
         std::cout << "max|Q^T*Q - I| = " << maxOrtho << "\n";

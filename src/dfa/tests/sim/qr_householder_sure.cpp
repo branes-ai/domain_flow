@@ -5,7 +5,7 @@
 // in factored form, H_k = I - beta_k v_k v_k^T.
 //
 // This test parses the executable doc (the single source of truth) and checks, on the
-// classic 3x3 input and on a tall 5x3 one:
+// classic 3x3 input, on a tall 5x3 one, and on a 3x2 one with a zero pivot entry:
 //   - the parsed structure and the derived confluence face normals
 //   - with Q rebuilt from the reflectors V:  Q^T Q == I  and  Q R == A
 //   - R equals the Gram-Schmidt factor (positive diagonal) up to a sign per row
@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -56,10 +57,16 @@ namespace {
         return parseSureString(text);
     }
 
+    // running maximum in which a NaN or infinity counts as an unbounded error; std::max(err, NaN)
+    // would return err and let a broken result pass
+    double worst(double err, double x) {
+        return std::isfinite(x) ? std::max(err, x) : std::numeric_limits<double>::infinity();
+    }
+
     double maxDiff(const Matrix& X, const Matrix& Y) {
         double err = 0;
         for (std::size_t i = 0; i < X.size(); ++i)
-            for (std::size_t j = 0; j < X[i].size(); ++j) err = std::max(err, std::abs(X[i][j] - Y[i][j]));
+            for (std::size_t j = 0; j < X[i].size(); ++j) err = worst(err, std::abs(X[i][j] - Y[i][j]));
         return err;
     }
 
@@ -79,7 +86,7 @@ namespace {
             for (std::size_t b = 0; b < n; ++b) {
                 double d = 0;
                 for (const auto& row : Q) d += row[a] * row[b];
-                err = std::max(err, std::abs(d - (a == b ? 1.0 : 0.0)));
+                err = worst(err, std::abs(d - (a == b ? 1.0 : 0.0)));
             }
         return err;
     }
@@ -124,7 +131,7 @@ namespace {
                 for (std::size_t i = 0; i < m; ++i) g += A[i][r] * A[i][c];
                 for (std::size_t t = 0; t < r; ++t) g -= C[t][r] * C[t][c];
                 C[r][c] = (r == c) ? std::sqrt(g) : g / C[r][r];
-                signErr = std::max(signErr, std::abs(C[r][c] - (R[r][r] < 0 ? -1.0 : 1.0) * R[r][c]));
+                signErr = worst(signErr, std::abs(C[r][c] - (R[r][r] < 0 ? -1.0 : 1.0) * R[r][c]));
             }
 
         const bool ok = ortho < 1e-9 && recon < 1e-9 && signErr < 1e-8;
@@ -158,6 +165,9 @@ int main() {
         const Matrix A5 = { { 1, 2, -1 }, { 0, 3, 4 }, { 2, -2, 5 }, { -3, 1, 1 }, { 4, 0, 2 } };
         const SureSpec tall = specFor("qr_householder.sure", A5);
         ok &= checkFactorization(tall, A5);
+        // full column rank, but x_0 = 0: sign(0) must be +1, or the reflector is wrong
+        const Matrix Z = { { 0, 1 }, { 2, 0 }, { 0, 3 } };
+        ok &= checkFactorization(specFor("qr_householder.sure", Z), Z);
 
         // ---- schedules and memory ----
         SureSimulator<double> sim(spec.system);

@@ -96,6 +96,8 @@ if(DOMAINFLOW_BUILD_TESTING)
     add_test(NAME dfactl_sure_syr2
              COMMAND ${DFA_SIMULATOR} --sure ${DOMAINFLOW_ROOT}/docs/SURE/syr2.sure
                      --emit-schedule ${CMAKE_CURRENT_BINARY_DIR}/syr2-schedule.json)
+    add_test(NAME dfactl_sure_qr_householder
+             COMMAND ${DFA_SIMULATOR} --sure ${DOMAINFLOW_ROOT}/docs/SURE/qr_householder.sure)
     add_test(NAME dfactl_sure_qr_givens
              COMMAND ${DFA_SIMULATOR} --sure ${DOMAINFLOW_ROOT}/docs/SURE/qr_givens.sure)
     add_test(NAME dfactl_sure_qr_givens_tall

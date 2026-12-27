@@ -5,7 +5,7 @@
 // same reflector to every column to its right:
 //
 //   x     = a(k:M-1, k)                      the trailing pivot column
-//   v     = x + sign(x_k) ||x|| e_k          the reflector (the sign avoids cancellation)
+//   v     = x + sign(x_k) ||x|| e_k          the reflector (the sign avoids cancellation; sign(0) = +1)
 //   beta  = 2 / v^T v = 1 / (||x||^2 + |x_k| ||x||)
 //   a(:,j) = a(:,j) - beta (v^T a(:,j)) v    for j >= k
 //

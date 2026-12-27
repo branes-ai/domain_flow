@@ -314,7 +314,8 @@ v = x + \operatorname{sign}(x_k)\,\lVert x \rVert\, e_k, \qquad
 a_j \leftarrow a_j - \beta\,(v^{\mathsf T} a_j)\,v \quad (j \ge k).
 $$
 
-The closed form for `beta` avoids a third reduction for `v^T v`. The executable
+Here $\operatorname{sign}(0) = +1$: a zero pivot entry is legitimate in a full-rank `A`, and
+both `v` and the closed form for `beta` need a nonzero sign. That closed form avoids a third reduction for `v^T v`. The executable
 spec, `docs/SURE/qr_householder.sure`, holds the whole factorization in
 one domain:
 
