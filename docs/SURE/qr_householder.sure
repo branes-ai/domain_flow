@@ -1,0 +1,55 @@
+// QR by Householder reflections (issue #45) -- the third QR in the catalog, next to
+// Modified Gram-Schmidt (qr.sure) and Givens rotations (qr_givens.sure):  A = Q*R.
+//
+// Step k reflects the trailing part of column k onto a multiple of e_k and applies the
+// same reflector to every column to its right:
+//
+//   x     = a(k:M-1, k)                      the trailing pivot column
+//   v     = x + sign(x_k) ||x|| e_k          the reflector (the sign avoids cancellation; sign(0) = +1)
+//   beta  = 2 / v^T v = 1 / (||x||^2 + |x_k| ||x||)
+//   a(:,j) = a(:,j) - beta (v^T a(:,j)) v    for j >= k
+//
+// One domain holds the whole factorization:
+//   D = ((i,j,k) | k <= i < M, k <= j < N)
+// i = row, j = column being updated, k = reflector. The pivot column j = k also computes
+// the reflector, through per-equation domains:
+//
+//   a(i,j,k)    entry (i,j) after reflectors 0..k; seeded with A on k = -1
+//   nrm(i,j,k)  (j = k only) running sum over i of x_i^2; nrm(M-1,k,k) = ||x||^2
+//   v(i,j,k)    (j = k only) the reflector, piecewise: i = k and i > k
+//   s(i,j,k)    running sum over i of v_i a_i; s(M-1,j,k) = v^T a(:,j)
+//
+// R leaves through the i = k face as each row is finished. The reflectors V leave through
+// the j = k face; Q = H_0 H_1 ... is kept in factored form, as in LAPACK's geqrf.
+//
+// Like MGS this is a SARE with reduction broadcasts (nrm(M-1,k,k), s(M-1,j,k)), so no
+// linear tau exists.
+//
+// Run it:   dfactl --sure docs/SURE/qr_householder.sure     (free schedule)
+
+M = 3; N = 3;
+
+system ((i,j,k) | 0 <= i < M, 0 <= j < N, 0 <= k < N, k <= i, k <= j) {
+    nrm(i,j,k | j = k)        = nrm(i-1,j,k) + a(i,j,k-1) * a(i,j,k-1);      // ||x||^2 reduction
+    v(i,j,k | j = k, i = k)   = a(i,j,k-1)
+                              + select(gt(0, a(i,j,k-1)), -1, 1) * sqrt(nrm(M-1,j,k));   // head: x_k + sign(x_k) ||x||
+    v(i,j,k | j = k, i > k)   = a(i,j,k-1);                                  // tail: x_i
+    s(i,j,k)                  = s(i-1,j,k) + v(i,k,k) * a(i,j,k-1);          // v^T a(:,j) reduction
+    a(i,j,k)                  = a(i,j,k-1) - v(i,k,k) * s(M-1,j,k)
+                              / (nrm(M-1,k,k) + abs(a(k,k,k-1)) * sqrt(nrm(M-1,k,k)));   // apply the reflector
+}
+
+// input confluences (halo faces)
+input A[M][N] ((i,j,k) | 0 <= i < M, 0 <= j < N, k = -1)                  : a(i,j,k)   = A[i][j];
+input         ((i,j,k) | -1 <= i < M, 0 <= j < N, 0 <= k < N, i - k = -1) : nrm(i,j,k) = 0;
+input         ((i,j,k) | -1 <= i < M, 0 <= j < N, 0 <= k < N, i - k = -1) : s(i,j,k)   = 0;
+
+// output confluences
+output R[N][N] ((i,j,k) | 0 <= i < M, 0 <= j < N, 0 <= k < N, k <= j, i - k = 0) : R[k][j] = a(i,j,k);
+output V[M][N] ((i,j,k) | 0 <= i < M, 0 <= j < N, 0 <= k < N, k <= i, j - k = 0) : V[i][k] = v(i,j,k);
+
+// test bench: the classic 3x3 example, as in qr.sure and qr_givens.sure. Each row of R
+// may differ in sign from the MGS factor: R = [[-14,-21,14],[0,-175,70],[0,0,35]]
+data A = {  12, -51,   4,
+             6, 167, -68,
+            -4,  24, -41 };

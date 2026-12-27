@@ -7,6 +7,11 @@ import { BASE, REPO_URL } from './base.mjs';
 export default defineConfig({
   site: 'https://branes-ai.github.io',
   base: BASE,
+  redirects: {
+    // renamed to match the catalog's theory/<op> naming (issue #45). Astro does not
+    // prefix the destination with `base`.
+    '/theory/qr-decomposition': `${BASE}/theory/qr/`,
+  },
   markdown: {
     remarkPlugins: [remarkMath],
     rehypePlugins: [rehypeKatex],
@@ -57,7 +62,7 @@ export default defineConfig({
             { label: 'Pipeline Schedules', slug: 'theory/pipelining-schedules' },
             { label: 'Reduced Dependency Graph', slug: 'theory/reduced_dependency_graph' },
             { label: 'Conv2D', slug: 'theory/conv2d' },
-            { label: 'QR Decomposition', slug: 'theory/qr-decomposition' },
+            { label: 'QR Decomposition', slug: 'theory/qr' },
             { label: 'LU factorization', slug: 'theory/lu' },
             { label: 'Neighbour pivoting', slug: 'theory/lu_neighbor' },
             { label: 'Cholesky factorization', slug: 'theory/cholesky' },
@@ -130,6 +135,7 @@ export default defineConfig({
                 { label: 'LU — A = LU', slug: 'sure-algorithms/linear-algebra/lu_decomposition' },
                 { label: 'Cholesky — A = LLᵀ', slug: 'sure-algorithms/linear-algebra/cholesky_decomposition' },
                 { label: 'LDLᵀ — A = LDLᵀ', slug: 'sure-algorithms/linear-algebra/ldlt_decomposition' },
+                { label: 'QR — A = QR', slug: 'sure-algorithms/linear-algebra/qr_factorization' },
                 { label: 'Triangular solve — Lx = b', slug: 'sure-algorithms/linear-algebra/triangular_solve' },
               ],
             },

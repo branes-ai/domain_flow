@@ -33,7 +33,7 @@ boundary as one halo value.
 
 ## The hard case: a broadcast of a *computed reduction* — QR's `r_kj` ❌ (today)
 
-QR's affine dependence is different in kind. In [`qr.sure`](../SURE/QR_decomposition.md)
+QR's affine dependence is different in kind. In [`qr.sure`](../SURE/qr.md)
 the orthogonalization reads
 
 ```text

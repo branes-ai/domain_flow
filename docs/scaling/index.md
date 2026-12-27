@@ -41,7 +41,7 @@ and it is decided entirely by the **kind of dependency** that crosses the cut.
 ```
 
 This is why the catalog cares so much about **uniformity**, and why the
-[QR page](../SURE/QR_decomposition.md) is flagged as a **SARE**, not a SURE: a
+[QR page](../SURE/qr.md) is flagged as a **SARE**, not a SURE: a
 uniform recurrence tiles by nearest-neighbour halo exchange and scales; an affine
 one forces global communication and does **not** tile until its affine
 dependencies are removed. Uniform-vs-affine *is* the tiling criterion.

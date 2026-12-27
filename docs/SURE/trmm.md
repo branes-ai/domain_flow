@@ -32,7 +32,7 @@ diagonal output (`i-k = 0`) are **parallel** faces with the same outward normal
 `(-1,0,1)` but opposite flux: the feed needs `τ_k < τ_i` (influx) while the output
 needs `τ_k > τ_i` (outflux). **No single linear `τ` satisfies both**, so there is no
 legal linear wavefront — the data-flow-earliest **free** schedule is required, as for
-the Modified-Gram-Schmidt [QR](QR_decomposition.md). This is the triangular *in-place* geometry
+the Modified-Gram-Schmidt [QR](qr.md). This is the triangular *in-place* geometry
 obstructing a global wavefront (see [uniformization](../scaling/uniformization.md));
 the animation below shows the free schedule sweeping the triangular prism.
 

@@ -165,6 +165,29 @@ output U[1] ((k) | k = 1)  : U[0] = u(k);
     return ok && nok;
 }
 
+// Consecutive constraints with an index on the left are separate constraints. "k <= i, k <= j"
+// once parsed as the chain k <= (i,k) <= j, which silently added i <= j and dropped every point
+// below the diagonal; "j = k, i > k" likewise pinned j to i. A constant left-hand side still
+// chains over a list: 0 <= i, j < N.
+static bool checkConstraintLists() {
+    SureSpec spec = parseSureString(
+        "N = 3;\n"
+        "system ((i,j,k) | 0 <= i, j < N, 0 <= k < N, k <= i, k <= j) {\n"
+        "  u(i,j,k) = u(i,j,k-1) + 1;\n"
+        "  w(i,j,k | j = k, i > k) = u(i,j,k);\n"
+        "}\n"
+        "input ((i,j,k) | 0 <= i < N, 0 <= j < N, k = -1) : u(i,j,k) = 0;\n"
+        "output U[N][N] ((i,j,k) | 0 <= i < N, 0 <= j < N, k = 0) : U[i][j] = u(i,j,k);\n");
+    const auto points = [&spec](const char* v) {
+        return spec.system.equations().at(v).front().domain.enumerate().size();
+    };
+    // u: 3^2 + 2^2 + 1^2 pyramid points;  w: (1,0,0) (2,0,0) (2,1,1)
+    const bool ok = points("u") == 14 && points("w") == 3;
+    std::cout << "comma-separated constraints: " << (ok ? "PASS" : "FAIL")
+              << "  (|u| = " << points("u") << ", ref 14; |w| = " << points("w") << ", ref 3)\n";
+    return ok;
+}
+
 // docs/SURE/qr.sure: Modified Gram-Schmidt over one shared triangular domain;
 // verify the factorization A = Q*R against the classic 3x3 example
 static bool checkQr() {
@@ -363,6 +386,7 @@ int main() {
     bool ok = true;
     try {
         ok &= checkMatmul();
+        ok &= checkConstraintLists();
         ok &= checkQr();
         ok &= checkConv2d();
         ok &= checkConstraints();
